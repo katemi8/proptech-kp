@@ -329,19 +329,13 @@ export function AuthPage() {
       <div className="mx-auto grid min-h-svh max-w-6xl lg:grid-cols-[1.05fr_0.95fr]">
         <aside className="hidden flex-col justify-between bg-pine-800 px-10 py-12 text-pine-50 lg:flex">
           <div>
-            <div className="flex items-center gap-3 text-lg font-semibold">
-              <Trees className="h-7 w-7" aria-hidden />
-              Кабинет коттеджного посёлка
-            </div>
             <h1 className="mt-10 max-w-md text-4xl font-semibold leading-tight">
-              Пропуска, новости и заявки — без общего чата
+              Место
             </h1>
             <p className="mt-4 max-w-md text-pine-100">
-              Житель входит с телефона. УК ведёт белый список, КПП и обращения. Данные посёлков
-              изолированы по settlement_id.
+              Ваш дом. Одно место для всего
             </p>
           </div>
-          <p className="text-sm text-pine-200">Этап 1: авторизация, whitelist и тестовый контур КП «Сосновый берег».</p>
         </aside>
 
         <main className="flex items-start justify-center px-4 py-6 sm:px-8 lg:items-center">
