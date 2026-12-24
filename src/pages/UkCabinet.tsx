@@ -1,0 +1,840 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  Building2,
+  Car,
+  ClipboardList,
+  Copy,
+  LogOut,
+  Megaphone,
+  Plus,
+  Search,
+  Users,
+} from 'lucide-react'
+import { PhoneField } from '../components/PhoneField'
+import { PhotoField } from '../components/PhotoField'
+import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
+import { fetchMyUkSettlements } from '../lib/authApi'
+import {
+  addGateOverride,
+  addWhitelistResident,
+  createNews,
+  createSettlement,
+  deleteNews,
+  expireStalePasses,
+  fetchNews,
+  fetchPasses,
+  fetchTickets,
+  fetchVehicles,
+  fetchWhitelist,
+  importWhitelist,
+  inviteUrl,
+  markPassUsed,
+  resetResidentPassword,
+  setNewsPinned,
+  todayIsoDate,
+  updateTicket,
+} from '../lib/dataApi'
+import { requireSupabase } from '../lib/supabase'
+import {
+  OVERRIDE_REASONS,
+  type GateOverrideReason,
+  type GuestPass,
+  type NewsItem,
+  type PermanentVehicle,
+  type Ticket,
+  type TicketStatus,
+  type WhitelistResident,
+} from '../lib/types'
+import { parseWhitelistPaste } from '../lib/csvWhitelist'
+import {
+  formatPhoneDisplay,
+  normalizePhone,
+  platesMatchSearch,
+  sanitizePlainText,
+} from '../utils/validation'
+
+const SETTLEMENT_KEY = 'proptech.settlementId'
+
+type UkSettlement = Awaited<ReturnType<typeof fetchMyUkSettlements>>[number]
+type UkTab = 'kpp' | 'residents' | 'news' | 'tickets'
+
+export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
+  const [settlements, setSettlements] = useState<UkSettlement[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
+  const [tab, setTab] = useState<UkTab>('kpp')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
+
+  async function reloadSettlements(preferId?: string) {
+    const rows = await fetchMyUkSettlements()
+    setSettlements(rows)
+    const nextId = preferId ?? selectedId
+    if (nextId && rows.some((row) => row.settlement_id === nextId)) {
+      setSelectedId(nextId)
+      localStorage.setItem(SETTLEMENT_KEY, nextId)
+    } else if (rows[0]) {
+      setSelectedId(rows[0].settlement_id)
+      localStorage.setItem(SETTLEMENT_KEY, rows[0].settlement_id)
+    } else {
+      setSelectedId(null)
+    }
+  }
+
+  useEffect(() => {
+    void reloadSettlements()
+      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить посёлки'))
+      .finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function copyInvite() {
+    if (!selected) return
+    await navigator.clipboard.writeText(inviteUrl(selected.invite_code))
+    setNotice('Ссылка скопирована')
+  }
+
+  return (
+    <div className="min-h-svh bg-sand-50">
+      <header className="border-b border-pine-100 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2 font-semibold text-pine-900">
+            <Building2 className="h-5 w-5" aria-hidden />
+            Кабинет УК
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <select
+              className="rounded-xl border border-stone-300 bg-white px-3 py-2"
+              value={selectedId ?? ''}
+              onChange={(event) => {
+                setSelectedId(event.target.value)
+                localStorage.setItem(SETTLEMENT_KEY, event.target.value)
+              }}
+            >
+              {settlements.length === 0 && <option value="">Нет посёлков</option>}
+              {settlements.map((row) => (
+                <option key={row.settlement_id} value={row.settlement_id}>
+                  {row.settlement_name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Создать новый посёлок
+            </button>
+            <button
+              type="button"
+              disabled={!selected}
+              onClick={() => void copyInvite()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:opacity-50"
+            >
+              <Copy className="h-4 w-4" aria-hidden />
+              Скопировать инвайт-ссылку
+            </button>
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            >
+              <LogOut className="h-4 w-4" aria-hidden />
+              Выйти
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        {loading && <p>Загрузка…</p>}
+        {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+        {notice && <p className="mb-4 rounded-xl bg-pine-50 px-3 py-2 text-pine-800">{notice}</p>}
+
+        {!loading && !selected && (
+          <section className="rounded-3xl bg-white p-6 shadow-sm">
+            <h1 className="text-2xl font-semibold text-pine-900">Создайте первый посёлок</h1>
+            <p className="mt-2 text-stone-600">После создания появится инвайт-ссылка для жителей.</p>
+          </section>
+        )}
+
+        {selected && (
+          <>
+            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {(
+                [
+                  ['kpp', 'Пост КПП', Car],
+                  ['residents', 'Жители', Users],
+                  ['news', 'Новости', Megaphone],
+                  ['tickets', 'Обращения', ClipboardList],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium ${
+                    tab === id ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'kpp' && <KppPanel settlementId={selected.settlement_id} />}
+            {tab === 'residents' && <ResidentsPanel settlementId={selected.settlement_id} />}
+            {tab === 'news' && <NewsPanel settlementId={selected.settlement_id} />}
+            {tab === 'tickets' && <TicketsPanel settlementId={selected.settlement_id} />}
+          </>
+        )}
+      </main>
+
+      {createOpen && (
+        <CreateSettlementModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={async (id) => {
+            setCreateOpen(false)
+            await reloadSettlements(id)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function CreateSettlementModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: (id: string) => Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [contacts, setContacts] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    const cleanName = sanitizePlainText(name)
+    const cleanContacts = sanitizePlainText(contacts)
+    if (!cleanName || !cleanContacts) {
+      setError('Укажите название и контакты УК')
+      return
+    }
+    setBusy(true)
+    try {
+      const created = await createSettlement(cleanName, cleanContacts)
+      await onCreated(created.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось создать посёлок')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Новый посёлок" onClose={onClose}>
+      <form className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
+        <label className="block text-sm font-medium">
+          Название КП
+          <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} required />
+        </label>
+        <label className="block text-sm font-medium">
+          Контакты УК для жителей
+          <input
+            className={inputClass}
+            value={contacts}
+            onChange={(event) => setContacts(event.target.value)}
+            required
+            placeholder="+7 (495) 000-00-00"
+          />
+        </label>
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white">
+          Создать
+        </button>
+      </form>
+    </Modal>
+  )
+}
+
+function KppPanel({ settlementId }: { settlementId: string }) {
+  const [query, setQuery] = useState('')
+  const [passes, setPasses] = useState<GuestPass[]>([])
+  const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
+  const [section, setSection] = useState<'today' | 'permanent'>('today')
+  const [overrideOpen, setOverrideOpen] = useState(false)
+  const [error, setError] = useState('')
+  const today = todayIsoDate()
+
+  async function load() {
+    setError('')
+    try {
+      await expireStalePasses(settlementId)
+      const [passRows, vehicleRows] = await Promise.all([fetchPasses(settlementId), fetchVehicles(settlementId)])
+      setPasses(passRows)
+      setVehicles(vehicleRows)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить КПП')
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [settlementId])
+
+  const todayPasses = useMemo(
+    () =>
+      passes.filter(
+        (pass) =>
+          pass.resident_phone !== 'manual-override' &&
+          (pass.visit_date === today || pass.status === 'expired' || (pass.status === 'active' && pass.visit_date < today)),
+      ),
+    [passes, today],
+  )
+
+  const filteredPasses = todayPasses.filter((pass) => {
+    if (!query.trim()) return true
+    if (pass.is_taxi_or_courier) return 'такси курьер без номера'.includes(query.trim().toLowerCase())
+    return pass.plate_number ? platesMatchSearch(pass.plate_number, query) : false
+  })
+
+  const filteredVehicles = vehicles.filter((vehicle) => !query.trim() || platesMatchSearch(vehicle.plate_number, query))
+
+  async function admit(pass: GuestPass, late = false) {
+    await markPassUsed(pass.id, late ? 'Опоздание' : undefined)
+    await load()
+  }
+
+  async function openManual(reason: GateOverrideReason) {
+    try {
+      await addGateOverride(settlementId, reason)
+      setOverrideOpen(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось открыть шлагбаум')
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      <div className="rounded-3xl bg-white p-4 shadow-sm">
+        <label className="block text-sm font-medium text-stone-700">
+          Поиск по госномеру
+          <div className="relative mt-1">
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
+            <input
+              className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="A123 или а123"
+            />
+          </div>
+        </label>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSection('today')}
+            className={`rounded-xl px-3 py-2 text-sm ${section === 'today' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+          >
+            Ожидаемые гости сегодня
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('permanent')}
+            className={`rounded-xl px-3 py-2 text-sm ${section === 'permanent' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+          >
+            Белый список постоянных авто
+          </button>
+          <button
+            type="button"
+            onClick={() => setOverrideOpen(true)}
+            className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900"
+          >
+            Открыть шлагбаум вручную
+          </button>
+        </div>
+      </div>
+
+      {section === 'today' && (
+        <div className="space-y-3">
+          {filteredPasses.length === 0 && <p className="text-stone-500">Гостевых пропусков нет.</p>}
+          {filteredPasses.map((pass) => {
+            const expired = pass.status === 'expired' || (pass.status === 'active' && pass.visit_date < today)
+            const badge = passStatusLabel(expired ? 'expired' : pass.status)
+            return (
+              <article
+                key={pass.id}
+                className={`rounded-2xl border p-4 ${expired ? 'border-red-200 bg-red-50' : 'border-stone-200 bg-white'}`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-semibold text-pine-900">
+                      {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
+                    </p>
+                    <p className="text-sm text-stone-600">Участок №{pass.unit}</p>
+                    {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
+                  </div>
+                  <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+                </div>
+                {pass.status !== 'used' && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {!expired && (
+                      <button
+                        type="button"
+                        onClick={() => void admit(pass)}
+                        className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+                      >
+                        Пропустить
+                      </button>
+                    )}
+                    {expired && (
+                      <button
+                        type="button"
+                        onClick={() => void admit(pass, true)}
+                        className="rounded-xl bg-amber-600 px-3 py-2 text-sm font-medium text-white"
+                      >
+                        Пропустить (Опоздание)
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {section === 'permanent' && (
+        <div className="overflow-x-auto rounded-3xl bg-white shadow-sm">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-pine-50 text-pine-900">
+              <tr>
+                <th className="px-4 py-3">Госномер</th>
+                <th className="px-4 py-3">Участок</th>
+                <th className="px-4 py-3">Комментарий</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredVehicles.map((vehicle) => (
+                <tr key={vehicle.id} className="border-t border-stone-100">
+                  <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
+                  <td className="px-4 py-3">№{vehicle.unit}</td>
+                  <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {overrideOpen && (
+        <Modal title="Причина ручного открытия" onClose={() => setOverrideOpen(false)}>
+          <div className="grid gap-2">
+            {OVERRIDE_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => void openManual(reason)}
+                className="rounded-xl bg-pine-50 px-4 py-3 text-left font-medium text-pine-900"
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}
+
+function ResidentsPanel({ settlementId }: { settlementId: string }) {
+  const [rows, setRows] = useState<WhitelistResident[]>([])
+  const [unit, setUnit] = useState('')
+  const [phone, setPhone] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function load() {
+    setRows(await fetchWhitelist(settlementId))
+  }
+
+  useEffect(() => {
+    void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
+  }, [settlementId])
+
+  async function onAdd(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    const normalized = normalizePhone(phone)
+    if (!unit.trim() || !normalized) {
+      setError('Укажите участок и корректный телефон')
+      return
+    }
+    try {
+      await addWhitelistResident(settlementId, sanitizePlainText(unit), normalized, sanitizePlainText(fullName))
+      setUnit('')
+      setPhone('')
+      setFullName('')
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось добавить')
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      {notice && <p className="rounded-xl bg-pine-50 px-3 py-2 text-pine-800">{notice}</p>}
+      <form onSubmit={(event) => void onAdd(event)} className="grid gap-3 rounded-3xl bg-white p-4 shadow-sm md:grid-cols-4">
+        <label className="text-sm font-medium">
+          Участок
+          <input className={inputClass} value={unit} onChange={(event) => setUnit(event.target.value)} required />
+        </label>
+        <PhoneField id="uk-resident-phone" name="phone" autoComplete="tel" label="Телефон" value={phone} onChange={setPhone} />
+        <label className="text-sm font-medium">
+          ФИО
+          <input className={inputClass} value={fullName} onChange={(event) => setFullName(event.target.value)} />
+        </label>
+        <div className="flex items-end gap-2">
+          <button type="submit" className="w-full rounded-xl bg-pine-700 px-3 py-2.5 font-medium text-white">
+            Добавить
+          </button>
+        </div>
+      </form>
+      <button
+        type="button"
+        onClick={() => setImportOpen(true)}
+        className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-medium"
+      >
+        Массовый импорт из Excel / CSV
+      </button>
+      <div className="overflow-x-auto rounded-3xl bg-white shadow-sm">
+        <table className="min-w-full text-left text-sm">
+          <thead className="bg-pine-50">
+            <tr>
+              <th className="px-4 py-3">Участок</th>
+              <th className="px-4 py-3">Телефон</th>
+              <th className="px-4 py-3">ФИО</th>
+              <th className="px-4 py-3">Статус</th>
+              <th className="px-4 py-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-t border-stone-100">
+                <td className="px-4 py-3">№{row.unit}</td>
+                <td className="px-4 py-3">{formatPhoneDisplay(row.phone)}</td>
+                <td className="px-4 py-3">{row.full_name || '—'}</td>
+                <td className="px-4 py-3">
+                  <StatusBadge tone={row.is_activated ? 'green' : 'amber'}>
+                    {row.is_activated ? 'Активирован' : 'Ожидает входа'}
+                  </StatusBadge>
+                </td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    className="text-sm text-pine-700 underline"
+                    onClick={() =>
+                      void resetResidentPassword(row.id)
+                        .then(load)
+                        .then(() => setNotice('Пароль сброшен. Житель задаст новый по инвайт-ссылке.'))
+                        .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
+                    }
+                  >
+                    Сбросить пароль
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {importOpen && (
+        <ImportModal
+          settlementId={settlementId}
+          onClose={() => setImportOpen(false)}
+          onDone={async (message) => {
+            setImportOpen(false)
+            setNotice(message)
+            await load()
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+function ImportModal({
+  settlementId,
+  onClose,
+  onDone,
+}: {
+  settlementId: string
+  onClose: () => void
+  onDone: (message: string) => Promise<void>
+}) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+
+  async function onImport() {
+    const parsed = parseWhitelistPaste(text)
+    if (parsed.rows.length === 0) {
+      setError(parsed.errors[0] || 'Нет строк для загрузки')
+      return
+    }
+    try {
+      await importWhitelist(settlementId, parsed.rows)
+      await onDone(`Загружено ${parsed.rows.length} из ${parsed.total}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка импорта')
+    }
+  }
+
+  return (
+    <Modal title="Массовый импорт" onClose={onClose}>
+      <p className="mb-3 text-sm text-stone-600">Вставьте строки в формате Участок; Телефон; ФИО или таблицу из Excel.</p>
+      <textarea
+        className="min-h-40 w-full rounded-xl border border-stone-300 p-3"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      <button type="button" onClick={() => void onImport()} className="mt-3 w-full rounded-xl bg-pine-700 px-4 py-3 text-white">
+        Загрузить
+      </button>
+    </Modal>
+  )
+}
+
+function NewsPanel({ settlementId }: { settlementId: string }) {
+  const [items, setItems] = useState<NewsItem[]>([])
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [pinned, setPinned] = useState(false)
+  const [error, setError] = useState('')
+
+  async function load() {
+    setItems(await fetchNews(settlementId))
+  }
+
+  useEffect(() => {
+    void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
+  }, [settlementId])
+
+  async function onPublish(event: FormEvent) {
+    event.preventDefault()
+    try {
+      await createNews(settlementId, sanitizePlainText(title), sanitizePlainText(content), pinned)
+      setTitle('')
+      setContent('')
+      setPinned(false)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось опубликовать')
+    }
+  }
+
+  return (
+    <section className="space-y-4">
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      <form onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+        <label className="block text-sm font-medium">
+          Заголовок
+          <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} required />
+        </label>
+        <label className="block text-sm font-medium">
+          Текст
+          <textarea
+            className={`${inputClass} min-h-28`}
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            required
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
+          Закрепить наверху
+        </label>
+        <button type="submit" className="rounded-xl bg-pine-700 px-4 py-2.5 font-medium text-white">
+          Опубликовать
+        </button>
+      </form>
+      <div className="space-y-3">
+        {items.map((item) => (
+          <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'bg-pine-50' : 'bg-white'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h3 className="font-semibold text-pine-900">{item.title}</h3>
+              {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
+            </div>
+            <p className="mt-2 whitespace-pre-wrap text-stone-700">{item.content}</p>
+            <div className="mt-3 flex gap-3 text-sm">
+              <button type="button" className="text-pine-700 underline" onClick={() => void setNewsPinned(item.id, !item.is_pinned).then(load)}>
+                {item.is_pinned ? 'Открепить' : 'Закрепить'}
+              </button>
+              <button type="button" className="text-red-700 underline" onClick={() => void deleteNews(item.id).then(load)}>
+                Удалить
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function TicketsPanel({ settlementId }: { settlementId: string }) {
+  const [items, setItems] = useState<Ticket[]>([])
+  const [filter, setFilter] = useState<'all' | TicketStatus>('all')
+  const [closing, setClosing] = useState<Ticket | null>(null)
+  const [error, setError] = useState('')
+
+  async function load() {
+    setItems(await fetchTickets(settlementId))
+  }
+
+  useEffect(() => {
+    void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
+  }, [settlementId])
+
+  const visible = items.filter((item) => filter === 'all' || item.status === filter)
+
+  return (
+    <section className="space-y-4">
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['all', 'Все'],
+            ['new', 'Новая'],
+            ['in_progress', 'В работе'],
+            ['done', 'Выполнена'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setFilter(id)}
+            className={`rounded-xl px-3 py-2 text-sm ${filter === id ? 'bg-pine-700 text-white' : 'bg-white'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {visible.map((ticket) => {
+        const badge = ticketStatusLabel(ticket.status)
+        return (
+          <article key={ticket.id} className="rounded-2xl bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold text-pine-900">
+                  {ticket.category} · участок №{ticket.unit}
+                </p>
+                <p className="mt-1 text-stone-700">{ticket.description}</p>
+              </div>
+              <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+            </div>
+            {ticket.photo_base64_or_url && (
+              <img src={ticket.photo_base64_or_url} alt="Фото жителя" className="mt-3 max-h-48 rounded-xl object-cover" />
+            )}
+            {ticket.uk_comment && <p className="mt-2 text-sm text-stone-600">Комментарий УК: {ticket.uk_comment}</p>}
+            {ticket.uk_photo_base64_or_url && (
+              <img src={ticket.uk_photo_base64_or_url} alt="Фотоотчёт УК" className="mt-3 max-h-48 rounded-xl object-cover" />
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {ticket.status === 'new' && (
+                <button
+                  type="button"
+                  className="rounded-xl bg-pine-700 px-3 py-2 text-sm text-white"
+                  onClick={() => void updateTicket(ticket.id, { status: 'in_progress' }).then(load)}
+                >
+                  В работе
+                </button>
+              )}
+              {ticket.status !== 'done' && (
+                <button
+                  type="button"
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  onClick={() => setClosing(ticket)}
+                >
+                  Выполнена
+                </button>
+              )}
+            </div>
+          </article>
+        )
+      })}
+      {closing && (
+        <CloseTicketModal
+          ticket={closing}
+          onClose={() => setClosing(null)}
+          onSaved={async () => {
+            setClosing(null)
+            await load()
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+function CloseTicketModal({
+  ticket,
+  onClose,
+  onSaved,
+}: {
+  ticket: Ticket
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const [comment, setComment] = useState(ticket.uk_comment ?? '')
+  const [photo, setPhoto] = useState<string | null>(ticket.uk_photo_base64_or_url)
+  const [error, setError] = useState('')
+
+  async function onSave() {
+    if (!photo) {
+      setError('Для закрытия нужен фотоотчёт')
+      return
+    }
+    try {
+      await updateTicket(ticket.id, {
+        status: 'done',
+        uk_comment: sanitizePlainText(comment) || null,
+        uk_photo_base64_or_url: photo,
+      })
+      await onSaved()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось закрыть заявку')
+    }
+  }
+
+  return (
+    <Modal title="Закрыть обращение" onClose={onClose}>
+      <div className="space-y-3">
+        <label className="block text-sm font-medium">
+          Комментарий УК
+          <textarea className={`${inputClass} min-h-24`} value={comment} onChange={(event) => setComment(event.target.value)} />
+        </label>
+        <PhotoField label="Фотоотчёт" value={photo} onChange={setPhoto} required />
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        <button type="button" onClick={() => void onSave()} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white">
+          Отметить выполненной
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+export async function ukLogout() {
+  localStorage.removeItem(SETTLEMENT_KEY)
+  await requireSupabase().auth.signOut()
+}

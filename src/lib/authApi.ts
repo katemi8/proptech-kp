@@ -1,0 +1,155 @@
+import { requireSupabase, residentAuthEmail } from './supabase'
+import type { SettlementPublic, WhitelistHit } from './types'
+import { normalizePhone } from '../utils/validation'
+
+export function toUserError(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : fallback
+  if (/failed to fetch|networkerror|load failed|fetch/i.test(message)) {
+    return 'Нет связи с сервером. Проверьте интернет и ключи Supabase.'
+  }
+  return message || fallback
+}
+
+function rpcError(error: { message?: string; details?: string } | null, fallback: string): never {
+  throw new Error(toUserError(error?.message || error?.details || fallback, fallback))
+}
+
+export async function fetchSettlementByInvite(invite: string): Promise<SettlementPublic | null> {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('get_settlement_by_invite', { p_invite: invite })
+  if (error) rpcError(error, 'Не удалось проверить код посёлка')
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) return null
+  return row as SettlementPublic
+}
+
+export async function checkWhitelist(invite: string, phone: string) {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('check_whitelist_for_invite', {
+    p_invite: invite,
+    p_phone: phone,
+  })
+  if (error) rpcError(error, 'Не удалось проверить телефон')
+  const row = Array.isArray(data) ? data[0] : data
+  return row as {
+    found: boolean
+    settlement_id: string | null
+    settlement_name: string | null
+    uk_contacts: string | null
+    unit: string | null
+    full_name: string | null
+    is_activated: boolean
+  }
+}
+
+export async function lookupResidentSettlements(phone: string): Promise<WhitelistHit[]> {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('lookup_resident_settlements', { p_phone: phone })
+  if (error) rpcError(error, 'Не удалось найти посёлки')
+  return (data ?? []) as WhitelistHit[]
+}
+
+export async function loginUk(email: string, password: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  })
+  if (error) {
+    const message = toUserError(error, 'Неверный email или пароль')
+    throw new Error(message.startsWith('Нет связи') ? message : 'Неверный email или пароль')
+  }
+}
+
+export async function loginResident(phone: string, password: string) {
+  const normalized = normalizePhone(phone)
+  if (!normalized) throw new Error('Укажите корректный телефон')
+  const supabase = requireSupabase()
+  const { error } = await supabase.auth.signInWithPassword({
+    email: residentAuthEmail(normalized),
+    password,
+  })
+  if (error) {
+    const message = toUserError(error, 'Неверный телефон или пароль')
+    throw new Error(message.startsWith('Нет связи') ? message : 'Неверный телефон или пароль')
+  }
+  await supabase.rpc('sync_resident_memberships')
+  const memberships = await fetchMyResidentSettlements()
+  if (memberships.length === 0) {
+    await supabase.auth.signOut()
+    throw new Error('Доступ сброшен. Задайте новый пароль по инвайт-ссылке.')
+  }
+}
+
+export async function registerUk(email: string, password: string, secretWord: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.rpc('register_uk_account', {
+    p_email: email,
+    p_password: password,
+    p_secret_word: secretWord,
+  })
+  if (error) rpcError(error, 'Не удалось зарегистрировать УК')
+  await loginUk(email, password)
+}
+
+export async function recoverUk(email: string, secretWord: string, newPassword: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.rpc('recover_uk_account', {
+    p_email: email,
+    p_secret_word: secretWord,
+    p_new_password: newPassword,
+  })
+  if (error) rpcError(error, 'Не удалось восстановить пароль')
+}
+
+export async function activateResident(
+  invite: string,
+  phone: string,
+  password: string,
+  consent: boolean,
+) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.rpc('activate_resident_account', {
+    p_invite: invite,
+    p_phone: phone,
+    p_password: password,
+    p_consent: consent,
+  })
+  if (error) rpcError(error, 'Не удалось активировать аккаунт')
+  await loginResident(phone, password)
+}
+
+export async function fetchMyResidentSettlements() {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('get_my_resident_settlements')
+  if (error) rpcError(error, 'Не удалось загрузить посёлки жителя')
+  return (data ?? []) as Array<{
+    settlement_id: string
+    settlement_name: string
+    uk_contacts: string
+    unit: string
+    full_name: string | null
+    phone: string
+  }>
+}
+
+export async function fetchMyUkSettlements() {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('get_my_uk_settlements')
+  if (error) rpcError(error, 'Не удалось загрузить посёлки УК')
+  return (data ?? []) as Array<{
+    settlement_id: string
+    settlement_name: string
+    uk_contacts: string
+    invite_code: string
+  }>
+}
+
+export async function fetchUkProfile() {
+  const supabase = requireSupabase()
+  const { data: userData } = await supabase.auth.getUser()
+  const user = userData.user
+  if (!user) return null
+  const { data } = await supabase.from('uk_profiles').select('id, email').eq('id', user.id).maybeSingle()
+  return data
+}

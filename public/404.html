@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>КП</title>
+    <script>
+      // GitHub Pages SPA fallback: keep query (?invite=) and hash.
+      const path = window.location.pathname.replace(/\/404\.html$/, '/')
+      const target = path + window.location.search + window.location.hash
+      window.location.replace(target === path ? './' : target)
+    </script>
+  </head>
+  <body></body>
+</html>
