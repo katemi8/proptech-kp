@@ -380,10 +380,8 @@ export function AuthPage() {
         <aside className="relative hidden flex-col justify-between overflow-hidden bg-pine-800 p-12 text-pine-50 lg:flex xl:p-16">
           <div className="pointer-events-none absolute inset-0" aria-hidden>
             <div className="absolute -bottom-32 -right-32 h-[480px] w-[480px] rounded-full bg-emerald-400/10 blur-3xl" />
-            <div className="absolute bottom-16 right-10 h-72 w-72 rounded-3xl border border-white/10" />
-            <div className="absolute bottom-32 right-24 h-56 w-56 rounded-2xl border border-white/[0.07] bg-white/[0.02]" />
-            <div className="absolute bottom-[8.5rem] right-10 w-72 border-t border-white/[0.07]" />
-            <div className="absolute bottom-32 right-[7.5rem] h-56 border-l border-white/[0.07]" />
+            <div className="absolute bottom-16 right-10 h-72 w-72 rounded-3xl bg-white/[0.03]" />
+            <div className="absolute bottom-32 right-24 h-56 w-56 rounded-2xl bg-white/[0.02]" />
           </div>
           <div className="relative z-10">
             <h1 className="max-w-md text-4xl font-semibold leading-tight">Место</h1>
