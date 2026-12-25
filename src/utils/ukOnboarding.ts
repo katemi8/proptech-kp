@@ -15,6 +15,18 @@ function inviteLinkCopiedKey(settlementId: string) {
   return `proptech.ukInviteCopied.${settlementId}`
 }
 
+function onboardingSuccessBannerKey(settlementId: string) {
+  return `proptech.ukOnboardingSuccessDismissed.${settlementId}`
+}
+
+export function readOnboardingSuccessBannerDismissed(settlementId: string): boolean {
+  return localStorage.getItem(onboardingSuccessBannerKey(settlementId)) === '1'
+}
+
+export function dismissOnboardingSuccessBanner(settlementId: string) {
+  localStorage.setItem(onboardingSuccessBannerKey(settlementId), '1')
+}
+
 export function readInviteCopied(settlementId: string): boolean {
   return localStorage.getItem(inviteLinkCopiedKey(settlementId)) === '1'
 }
@@ -25,6 +37,7 @@ export function markInviteCopied(settlementId: string) {
 
 export function resetUkOnboardingLocal(settlementId: string) {
   localStorage.removeItem(inviteLinkCopiedKey(settlementId))
+  localStorage.removeItem(onboardingSuccessBannerKey(settlementId))
 }
 
 export function isTestSosnaSettlement(settlementId: string): boolean {
