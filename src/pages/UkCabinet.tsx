@@ -12,7 +12,7 @@ import {
   User,
   Users,
 } from 'lucide-react'
-import { PhotoField } from '../components/PhotoField'
+import { TicketUkAttachmentPreview, UkTicketAttachmentField } from '../components/UkTicketAttachmentField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
 import {
@@ -26,7 +26,6 @@ import {
   fetchVehicles,
   fetchWhitelist,
   importWhitelist,
-  resetResidentPassword,
   setNewsPinned,
   todayIsoDate,
   updateTicket,
@@ -43,7 +42,6 @@ import {
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
-import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
 import { encodeNewsBody, parseNewsBody } from '../utils/newsBadge'
@@ -153,6 +151,18 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   }, [])
 
   useEffect(() => {
+    if (!notice) return
+    function dismissOnButton(event: MouseEvent) {
+      const target = event.target
+      if (target instanceof Element && target.closest('button')) {
+        setNotice('')
+      }
+    }
+    document.addEventListener('click', dismissOnButton, true)
+    return () => document.removeEventListener('click', dismissOnButton, true)
+  }, [notice])
+
+  useEffect(() => {
     ensureAppHash('home')
     const syncTab = () => setTab(ukTabFromHash(parseAppHash()))
     window.addEventListener('hashchange', syncTab)
@@ -180,7 +190,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     const text = buildResidentChatInviteText(selected.settlement_name, selected.settlement_id)
     await navigator.clipboard.writeText(text)
     markInviteCopied(selected.settlement_id)
-    setNotice('Текст для чата скопирован')
+    setNotice('Текст сообщения скопирован')
     bumpChecklist()
   }
 
@@ -214,7 +224,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
             >
               <Plus className="h-4 w-4" aria-hidden />
-              + Новое сообщество
+              Добавить сообщество
             </button>
             <button
               type="button"
@@ -280,9 +290,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 settlementId={selected.settlement_id}
                 settlementName={selected.settlement_name}
                 onNavigate={navigateUk}
-                onNotice={setNotice}
                 checklistRefresh={checklistRefresh}
-                onChecklistBump={bumpChecklist}
               />
             )}
             {tab === 'passes' && (
@@ -389,27 +397,24 @@ function CreateSettlementModal({
   )
 }
 
-type HomeModal = 'resident' | 'news' | null
+const TICKET_SLA_MS = 24 * 60 * 60 * 1000
 
 function HomePanel({
   settlementId,
   settlementName,
   onNavigate,
-  onNotice,
   checklistRefresh,
-  onChecklistBump,
 }: {
   settlementId: string
   settlementName: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
-  onNotice: (message: string) => void
   checklistRefresh: number
-  onChecklistBump: () => void
 }) {
-  const [modal, setModal] = useState<HomeModal>(null)
   const [carsToday, setCarsToday] = useState(0)
   const [newTickets, setNewTickets] = useState(0)
   const [residentTotal, setResidentTotal] = useState(0)
+  const [staleTickets, setStaleTickets] = useState<Ticket[]>([])
+  const [residentNames, setResidentNames] = useState<Record<string, string>>({})
   const today = todayIsoDate()
 
   useEffect(() => {
@@ -419,11 +424,25 @@ function HomePanel({
         setCarsToday(guest.filter((pass) => isPassCoversDate(pass, today)).length)
         setNewTickets(ticketRows.filter((ticket) => ticket.status === 'new').length)
         setResidentTotal(whitelistRows.length)
+        const now = Date.now()
+        const stale = ticketRows.filter(
+          (ticket) =>
+            ticket.status !== 'done' && now - new Date(ticket.created_at).getTime() > TICKET_SLA_MS,
+        )
+        stale.sort((a, b) => a.created_at.localeCompare(b.created_at))
+        setStaleTickets(stale)
+        const names: Record<string, string> = {}
+        whitelistRows.forEach((row) => {
+          if (row.full_name) names[row.phone] = row.full_name
+        })
+        setResidentNames(names)
       })
       .catch(() => {
         setCarsToday(0)
         setNewTickets(0)
         setResidentTotal(0)
+        setStaleTickets([])
+        setResidentNames({})
       })
   }, [settlementId, checklistRefresh, today])
 
@@ -435,33 +454,13 @@ function HomePanel({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-pine-900">Главная</h1>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setModal('news')}
-            className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
-          >
-            + Создать новость
-          </button>
-          <button
-            type="button"
-            onClick={() => setModal('resident')}
-            className="rounded-xl border border-pine-200 bg-white px-3 py-2 text-sm font-medium text-pine-800"
-          >
-            + Житель
-          </button>
-        </div>
-      </div>
+      <h1 className="text-xl font-semibold text-pine-900">Главная</h1>
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
         settlementName={settlementName}
         refreshKey={checklistRefresh}
         onOpenResidents={() => onNavigate('residents')}
-        onOpenNews={() => onNavigate('news', { openNewsCreate: true })}
-        onChatCopied={() => onNotice('Текст для чата скопирован')}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -478,30 +477,44 @@ function HomePanel({
         ))}
       </div>
 
-      {modal === 'resident' && (
-        <Modal title="Добавить жителя" onClose={() => setModal(null)}>
-          <UkAddResidentForm
-            settlementId={settlementId}
-            onSuccess={() => {
-              setModal(null)
-              onChecklistBump()
-            }}
-            onNotice={onNotice}
-          />
-        </Modal>
-      )}
-      {modal === 'news' && (
-        <Modal title="Создать новость" onClose={() => setModal(null)}>
-          <UkPublishNewsForm
-            settlementId={settlementId}
-            onSuccess={() => {
-              setModal(null)
-              onChecklistBump()
-            }}
-            onNotice={onNotice}
-          />
-        </Modal>
-      )}
+      <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+        <h2 className="text-base font-semibold text-pine-900">Требуют внимания: обращения старше 24 часов</h2>
+        {staleTickets.length === 0 ? (
+          <p className="mt-3 rounded-xl bg-pine-50 px-3 py-3 text-sm text-pine-800">
+            Обращений старше 24 часов нет — всё супер!
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {staleTickets.map((ticket) => {
+              const name = residentNames[ticket.resident_phone]
+              return (
+                <li
+                  key={ticket.id}
+                  className="flex flex-col gap-2 rounded-xl border border-amber-100 bg-amber-50/60 p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-pine-900">
+                      {name || 'Житель'}
+                      {ticket.unit ? ` · участок ${formatUnitLabel(ticket.unit)}` : ''}
+                    </p>
+                    <p className="mt-1 text-sm text-stone-700 line-clamp-2">{ticket.description}</p>
+                    <p className="mt-1 text-xs text-stone-500">
+                      Создано: {formatNewsDateTime(ticket.created_at)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('tickets', { ticketFilter: ticket.status })}
+                    className="shrink-0 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+                  >
+                    Открыть обращение
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
     </section>
   )
 }
@@ -766,22 +779,6 @@ function ResidentsPanel({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      className="text-sm text-pine-700 underline"
-                      onClick={() =>
-                        void resetResidentPassword(row.id)
-                          .then(load)
-                          .then(() =>
-                            onNotice(
-                              'Пароль сброшен. Житель задаст новый пароль во вкладке «Регистрация».',
-                            ),
-                          )
-                          .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
-                      }
-                    >
-                      Сбросить пароль
-                    </button>
                     {deleteConfirmId === row.id ? (
                       <InlineDeleteConfirm
                         active
@@ -1155,10 +1152,8 @@ function TicketsPanel({
   const [items, setItems] = useState<Ticket[]>([])
   const [residentNames, setResidentNames] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<'all' | TicketStatus>('new')
-  const [heldIds, setHeldIds] = useState<Set<string>>(() => new Set())
   const [statusHints, setStatusHints] = useState<Record<string, string>>({})
-  const [closing, setClosing] = useState<{ ticket: Ticket; replyDraft: string } | null>(null)
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
+  const [closingTicketId, setClosingTicketId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   async function load() {
@@ -1178,15 +1173,15 @@ function TicketsPanel({
   useEffect(() => {
     if (!initialFilter) return
     setFilter(initialFilter)
-    setHeldIds(new Set())
     setStatusHints({})
+    setClosingTicketId(null)
     onFilterConsumed?.()
   }, [initialFilter, onFilterConsumed])
 
   function selectFilter(next: 'all' | TicketStatus) {
     setFilter(next)
-    setHeldIds(new Set())
     setStatusHints({})
+    setClosingTicketId(null)
   }
 
   function patchTicketLocal(id: string, patch: Partial<Ticket>) {
@@ -1198,7 +1193,7 @@ function TicketsPanel({
     try {
       await updateTicket(ticket.id, { status: 'in_progress' })
       patchTicketLocal(ticket.id, { status: 'in_progress' })
-      setHeldIds((prev) => new Set(prev).add(ticket.id))
+      setClosingTicketId(null)
       setStatusHints((prev) => ({ ...prev, [ticket.id]: '✓ Статус изменён на «В работе»' }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось обновить статус')
@@ -1216,16 +1211,13 @@ function TicketsPanel({
   )
 
   const visible = useMemo(() => {
-    const filtered =
-      filter === 'all'
-        ? items
-        : items.filter((item) => item.status === filter || heldIds.has(item.id))
+    const filtered = filter === 'all' ? items : items.filter((item) => item.status === filter)
     if (filter === 'new') {
       return [...filtered].sort((a, b) => a.created_at.localeCompare(b.created_at))
     }
     const sortKey = (ticket: Ticket) => ticket.updated_at || ticket.created_at
     return [...filtered].sort((a, b) => sortKey(b).localeCompare(sortKey(a)))
-  }, [items, filter, heldIds])
+  }, [items, filter])
 
   return (
     <section className="space-y-4">
@@ -1277,7 +1269,7 @@ function TicketsPanel({
             )}
             {ticket.uk_comment && <p className="mt-2 text-sm text-stone-600">Комментарий УК: {ticket.uk_comment}</p>}
             {ticket.uk_photo_base64_or_url && (
-              <img src={ticket.uk_photo_base64_or_url} alt="Фотоотчёт УК" className="mt-3 max-h-48 rounded-xl object-cover" />
+              <TicketUkAttachmentPreview url={ticket.uk_photo_base64_or_url} />
             )}
             {ticket.rating != null && (
               <p className="mt-2 text-sm text-stone-700">
@@ -1285,87 +1277,67 @@ function TicketsPanel({
                 {ticket.rating_comment ? ` — ${ticket.rating_comment}` : ''}
               </p>
             )}
-            {(ticket.status === 'new' || ticket.status === 'in_progress') && (
-              <label className="mt-3 block text-sm font-medium text-stone-700">
-                Ответ жителю (необязательно)
-                <input
-                  className={`${inputClass} mt-1`}
-                  value={replyDrafts[ticket.id] ?? ''}
-                  onChange={(event) =>
-                    setReplyDrafts((prev) => ({ ...prev, [ticket.id]: event.target.value }))
-                  }
-                  maxLength={1000}
-                  placeholder="Например: Мастер выехал, проблема решена"
-                />
-              </label>
+            {closingTicketId !== ticket.id && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {ticket.status === 'new' && (
+                  <button
+                    type="button"
+                    className="rounded-xl bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950"
+                    onClick={() => void takeInWork(ticket)}
+                  >
+                    Взять в работу
+                  </button>
+                )}
+                {ticket.status !== 'done' && (
+                  <button
+                    type="button"
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                    onClick={() => setClosingTicketId(ticket.id)}
+                  >
+                    Выполнена
+                  </button>
+                )}
+              </div>
             )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {ticket.status === 'new' && (
-                <button
-                  type="button"
-                  className="rounded-xl bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950"
-                  onClick={() => void takeInWork(ticket)}
-                >
-                  Взять в работу
-                </button>
-              )}
-              {ticket.status !== 'done' && (
-                <button
-                  type="button"
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  onClick={() =>
-                    setClosing({ ticket, replyDraft: replyDrafts[ticket.id] ?? '' })
-                  }
-                >
-                  Выполнена
-                </button>
-              )}
-            </div>
+            {closingTicketId === ticket.id && (
+              <TicketCloseInlineForm
+                ticket={ticket}
+                onCancel={() => setClosingTicketId(null)}
+                onSaved={async (saved) => {
+                  patchTicketLocal(saved.id, saved)
+                  setClosingTicketId(null)
+                  setStatusHints((prev) => ({ ...prev, [saved.id]: '✓ Статус изменён на «Выполнена»' }))
+                }}
+              />
+            )}
           </article>
         )
       })}
-      {closing && (
-        <CloseTicketModal
-          ticket={closing.ticket}
-          initialReply={closing.replyDraft}
-          onClose={() => setClosing(null)}
-          onSaved={async (saved) => {
-            setClosing(null)
-            patchTicketLocal(saved.id, saved)
-            setHeldIds((prev) => new Set(prev).add(saved.id))
-            setStatusHints((prev) => ({ ...prev, [saved.id]: '✓ Статус изменён на «Выполнена»' }))
-            setReplyDrafts((prev) => {
-              const next = { ...prev }
-              delete next[saved.id]
-              return next
-            })
-          }}
-        />
-      )}
     </section>
   )
 }
 
-function CloseTicketModal({
+function TicketCloseInlineForm({
   ticket,
-  initialReply,
-  onClose,
+  onCancel,
   onSaved,
 }: {
   ticket: Ticket
-  initialReply?: string
-  onClose: () => void
+  onCancel: () => void
   onSaved: (saved: Ticket) => Promise<void>
 }) {
-  const [comment, setComment] = useState((initialReply?.trim() || ticket.uk_comment) ?? '')
-  const [photo, setPhoto] = useState<string | null>(ticket.uk_photo_base64_or_url)
+  const [comment, setComment] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const commentOk = sanitizePlainText(comment).length >= 5
 
   async function onSave() {
+    if (!commentOk) return
     setBusy(true)
+    setError('')
     try {
-      const ukComment = sanitizePlainText(comment) || null
+      const ukComment = sanitizePlainText(comment)
       await updateTicket(ticket.id, {
         status: 'done',
         uk_comment: ukComment,
@@ -1387,30 +1359,41 @@ function CloseTicketModal({
   }
 
   return (
-    <Modal title="Закрыть обращение" onClose={onClose}>
-      <div className="space-y-3">
-        <label className="block text-sm font-medium">
-          Ответ жителю (необязательно)
-          <textarea
-            className={`${inputClass} min-h-24`}
-            value={comment}
-            onChange={(event) => setComment(event.target.value)}
-            maxLength={1000}
-            placeholder="Например: Мастер выехал, проблема решена"
-          />
-        </label>
-        <PhotoField label="Фотоотчёт (необязательно)" value={photo} onChange={setPhoto} />
-        {error && <p className="text-sm text-red-700">{error}</p>}
+    <div className="mt-4 space-y-3 rounded-xl border border-pine-100 bg-pine-50/50 p-3">
+      <p className="text-sm font-semibold text-pine-900">Закрытие обращения</p>
+      <label className="block text-sm font-medium text-stone-700">
+        Комментарий *
+        <textarea
+          className={`${inputClass} mt-1 min-h-24`}
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          minLength={5}
+          maxLength={1000}
+          required
+          placeholder="Опишите, что сделано по обращению..."
+        />
+      </label>
+      <UkTicketAttachmentField value={photo} onChange={setPhoto} />
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy || !commentOk}
+          onClick={() => void onSave()}
+          className="rounded-xl bg-pine-700 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {busy ? 'Сохранение...' : 'Подтвердить закрытие'}
+        </button>
         <button
           type="button"
           disabled={busy}
-          onClick={() => void onSave()}
-          className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60"
+          onClick={onCancel}
+          className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium"
         >
-          {busy ? 'Сохранение...' : 'Отметить выполненной'}
+          Отмена
         </button>
       </div>
-    </Modal>
+    </div>
   )
 }
 

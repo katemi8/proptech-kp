@@ -1,47 +1,32 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
-import { fetchNews, fetchWhitelist } from '../lib/dataApi'
-import {
-  buildResidentChatInviteText,
-  markInviteCopied,
-  readInviteCopied,
-} from '../utils/ukOnboarding'
+import { Check } from 'lucide-react'
+import { fetchWhitelist } from '../lib/dataApi'
+import { buildResidentChatInviteText, readInviteCopied } from '../utils/ukOnboarding'
 
 type UkGettingStartedChecklistProps = {
   settlementId: string
   settlementName: string
   onOpenResidents: () => void
-  onOpenNews: () => void
-  onChatCopied?: () => void
   refreshKey?: number
 }
 
-type StepId = 'residents' | 'news' | 'chat'
+type StepId = 'residents' | 'chat'
 
 export function UkGettingStartedChecklist({
   settlementId,
   settlementName,
   onOpenResidents,
-  onOpenNews,
-  onChatCopied,
   refreshKey = 0,
 }: UkGettingStartedChecklistProps) {
   const [residentCount, setResidentCount] = useState(0)
-  const [newsCount, setNewsCount] = useState(0)
   const [chatDone, setChatDone] = useState(() => readInviteCopied(settlementId))
   const chatText = buildResidentChatInviteText(settlementName, settlementId)
 
   useEffect(() => {
     setChatDone(readInviteCopied(settlementId))
-    void Promise.all([fetchWhitelist(settlementId), fetchNews(settlementId)])
-      .then(([residents, news]) => {
-        setResidentCount(residents.length)
-        setNewsCount(news.length)
-      })
-      .catch(() => {
-        setResidentCount(0)
-        setNewsCount(0)
-      })
+    void fetchWhitelist(settlementId)
+      .then((residents) => setResidentCount(residents.length))
+      .catch(() => setResidentCount(0))
   }, [settlementId, refreshKey])
 
   const steps: Array<{ id: StepId; label: string; done: boolean; action?: () => void }> = [
@@ -52,33 +37,29 @@ export function UkGettingStartedChecklist({
       action: onOpenResidents,
     },
     {
-      id: 'news',
-      label: 'Отредактируйте приветственную новость или опубликуйте новую для всех жителей',
-      done: newsCount > 0,
-      action: onOpenNews,
-    },
-    {
       id: 'chat',
-      label: 'Отправьте жителям сообщение в общий чат с ссылкой на сервис',
+      label: 'Отправьте жителям сообщение в общий чат с ссылкой на сервис (кнопка «Скопировать текст для чата» в шапке)',
       done: chatDone,
     },
   ]
 
   const doneCount = steps.filter((step) => step.done).length
+  const allDone = doneCount === steps.length
   const progress = Math.round((doneCount / steps.length) * 100)
 
-  async function copyChatText() {
-    await navigator.clipboard.writeText(chatText)
-    markInviteCopied(settlementId)
-    setChatDone(true)
-    onChatCopied?.()
+  if (allDone) {
+    return (
+      <section className="mb-4 rounded-2xl border border-pine-100 bg-pine-50 p-4 text-sm text-pine-900">
+        Отлично! Вы всё настроили, сообщество готово к работе
+      </section>
+    )
   }
 
   return (
     <section className="mb-4 rounded-2xl border border-pine-100 bg-white p-4 shadow-sm">
       <h2 className="text-base font-semibold text-pine-900">Первые шаги</h2>
       <p className="mt-1 text-sm text-stone-600">
-        Управляйте пропусками на КПП, списком жителей, новостями и обращениями из одного окна
+        Добавьте жителей и отправьте ссылку на сервис в общий чат посёлка
       </p>
       <p className="mt-2 text-sm text-stone-600">
         {doneCount} из {steps.length} выполнено
@@ -106,20 +87,10 @@ export function UkGettingStartedChecklist({
                 </span>
               </div>
             )}
-            {step.id === 'chat' && (
-              <div className="ml-7 mt-2 space-y-2">
-                <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-xs text-stone-700">
-                  {chatText}
-                </pre>
-                <button
-                  type="button"
-                  onClick={() => void copyChatText()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
-                >
-                  <Copy className="h-4 w-4" aria-hidden />
-                  Скопировать текст для чата
-                </button>
-              </div>
+            {step.id === 'chat' && !step.done && (
+              <pre className="ml-7 mt-2 max-h-36 overflow-auto whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-xs text-stone-700">
+                {chatText}
+              </pre>
             )}
           </li>
         ))}
