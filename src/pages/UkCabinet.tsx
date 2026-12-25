@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Building2,
   Car,
@@ -47,6 +47,8 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { ResidentInviteCard } from '../components/ResidentInviteCard'
+import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
 import {
@@ -75,6 +77,12 @@ import {
   platesMatchSearch,
   sanitizePlainText,
 } from '../utils/validation'
+import {
+  WELCOME_NEWS_BODY,
+  WELCOME_NEWS_TITLE,
+  downloadWhitelistSampleCsv,
+  showResidentsOnboarding,
+} from '../utils/ukOnboarding'
 
 const SETTLEMENT_KEY = 'proptech.settlementId'
 
@@ -87,6 +95,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [newsFormFocus, setNewsFormFocus] = useState(false)
   const [loading, setLoading] = useState(true)
 
   const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
@@ -123,6 +132,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   function goTab(next: UkTab) {
     writeAppHash(ukHashFromTab(next))
+  }
+
+  function navigateUk(tab: UkTab, options?: { focusNewsForm?: boolean }) {
+    goTab(tab)
+    if (options?.focusNewsForm) setNewsFormFocus(true)
   }
 
   async function copyInvite() {
@@ -222,10 +236,31 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               ))}
             </div>
 
-            {tab === 'kpp' && <KppPanel settlementId={selected.settlement_id} />}
+            {tab === 'kpp' && (
+              <KppPanel
+                settlementId={selected.settlement_id}
+                settlementName={selected.settlement_name}
+                inviteCode={selected.invite_code}
+                onNavigate={navigateUk}
+                onNotice={setNotice}
+              />
+            )}
             {tab === 'allpasses' && <AllPassesPanel settlementId={selected.settlement_id} />}
-            {tab === 'residents' && <ResidentsPanel settlementId={selected.settlement_id} />}
-            {tab === 'news' && <NewsPanel settlementId={selected.settlement_id} />}
+            {tab === 'residents' && (
+              <ResidentsPanel
+                settlementId={selected.settlement_id}
+                settlementName={selected.settlement_name}
+                inviteCode={selected.invite_code}
+                onNotice={setNotice}
+              />
+            )}
+            {tab === 'news' && (
+              <NewsPanel
+                settlementId={selected.settlement_id}
+                focusForm={newsFormFocus}
+                onFocusConsumed={() => setNewsFormFocus(false)}
+              />
+            )}
             {tab === 'tickets' && <TicketsPanel settlementId={selected.settlement_id} />}
           </>
         )}
@@ -309,7 +344,19 @@ function CreateSettlementModal({
   )
 }
 
-function KppPanel({ settlementId }: { settlementId: string }) {
+function KppPanel({
+  settlementId,
+  settlementName,
+  inviteCode,
+  onNavigate,
+  onNotice,
+}: {
+  settlementId: string
+  settlementName: string
+  inviteCode: string
+  onNavigate: (tab: UkTab, options?: { focusNewsForm?: boolean }) => void
+  onNotice: (message: string) => void
+}) {
   const [query, setQuery] = useState('')
   const [passes, setPasses] = useState<GuestPass[]>([])
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
@@ -362,6 +409,13 @@ function KppPanel({ settlementId }: { settlementId: string }) {
 
   return (
     <section className="space-y-4">
+      <UkGettingStartedChecklist
+        settlementId={settlementId}
+        settlementName={settlementName}
+        inviteCode={inviteCode}
+        onNavigate={onNavigate}
+        onNotice={onNotice}
+      />
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <div className="rounded-3xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium text-stone-700">
@@ -531,7 +585,17 @@ function AllPassesPanel({ settlementId }: { settlementId: string }) {
   )
 }
 
-function ResidentsPanel({ settlementId }: { settlementId: string }) {
+function ResidentsPanel({
+  settlementId,
+  settlementName,
+  inviteCode,
+  onNotice,
+}: {
+  settlementId: string
+  settlementName: string
+  inviteCode: string
+  onNotice: (message: string) => void
+}) {
   const [rows, setRows] = useState<WhitelistResident[]>([])
   const [search, setSearch] = useState('')
   const [unit, setUnit] = useState('')
@@ -584,10 +648,19 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
     }
   }
 
+  const needsOnboarding = showResidentsOnboarding(rows)
+
   return (
     <section className="space-y-4">
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       {notice && <p className="rounded-xl bg-pine-50 px-3 py-2 text-pine-800">{notice}</p>}
+      <ResidentInviteCard
+        settlementId={settlementId}
+        settlementName={settlementName}
+        inviteCode={inviteCode}
+        onCopied={() => onNotice('Текст скопирован!')}
+      />
+      {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
       <form onSubmit={(event) => void onAdd(event)} className="grid gap-3 rounded-3xl bg-white p-4 shadow-sm md:grid-cols-4">
         <label className="text-sm font-medium">
           Участок
@@ -697,6 +770,34 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
   )
 }
 
+function ResidentsOnboardingHint({ onImport }: { onImport: () => void }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4">
+      <h3 className="text-base font-semibold text-pine-900">Быстрый старт реестра жителей</h3>
+      <p className="mt-2 text-sm text-stone-600">
+        Загрузите список из Excel или CSV — жители активируются по номеру телефона из реестра, без SMS-подтверждения.
+        Формат строки: участок; телефон; ФИО.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onImport}
+          className="rounded-xl bg-pine-700 px-4 py-2 text-sm font-medium text-white"
+        >
+          Массовый импорт
+        </button>
+        <button
+          type="button"
+          onClick={downloadWhitelistSampleCsv}
+          className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-medium"
+        >
+          Скачать пример таблицы
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ImportModal({
   settlementId,
   onClose,
@@ -767,7 +868,16 @@ function ImportModal({
   )
 }
 
-function NewsPanel({ settlementId }: { settlementId: string }) {
+function NewsPanel({
+  settlementId,
+  focusForm,
+  onFocusConsumed,
+}: {
+  settlementId: string
+  focusForm?: boolean
+  onFocusConsumed?: () => void
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
   const [items, setItems] = useState<NewsItem[]>([])
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -789,6 +899,19 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [settlementId])
+
+  useEffect(() => {
+    if (!focusForm) return
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    onFocusConsumed?.()
+  }, [focusForm, onFocusConsumed])
+
+  function applyWelcomeTemplate() {
+    setTitle(WELCOME_NEWS_TITLE)
+    setContent(WELCOME_NEWS_BODY)
+    setBadgeKind('announcement')
+    setPinned(true)
+  }
 
   async function onPublish(event: FormEvent) {
     event.preventDefault()
@@ -824,7 +947,29 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
   return (
     <section className="space-y-4">
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <form onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+      {items.length === 0 && (
+        <div className="rounded-2xl border border-stone-200 bg-white p-4">
+          <h3 className="text-base font-semibold text-pine-900">Пока новостей нет</h3>
+          <p className="mt-2 text-sm text-stone-600">
+            Новости — односторонние объявления УК: жители читают без переписки и флуда в общих чатах.
+          </p>
+          <button
+            type="button"
+            className="mt-3 rounded-xl bg-pine-700 px-4 py-2 text-sm font-medium text-white"
+            onClick={() => formRef.current?.scrollIntoView({ behavior: 'smooth' })}
+          >
+            Создать первую новость
+          </button>
+        </div>
+      )}
+      <form ref={formRef} onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+        <button
+          type="button"
+          onClick={applyWelcomeTemplate}
+          className="rounded-xl border border-pine-200 bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800"
+        >
+          Подставить приветственный шаблон
+        </button>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
           <div className="flex flex-wrap gap-2">
