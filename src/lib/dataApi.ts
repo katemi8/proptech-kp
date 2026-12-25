@@ -114,12 +114,18 @@ export async function createSettlement(name: string, ukContacts: string) {
 
 export async function deleteSettlement(settlementId: string) {
   const supabase = requireSupabase()
-  const { data, error } = await supabase.from('settlements').delete().eq('id', settlementId).select('id')
-  if (error) fail(error, 'Не удалось удалить сообщество')
-  if (!data?.length) {
-    throw new Error(
-      'Сообщество не удалено (нет прав или политика RLS). Примените supabase/patch-settlement-delete-policy.sql.',
-    )
+  const { error } = await supabase.rpc('delete_uk_settlement', { p_settlement_id: settlementId })
+  if (error) {
+    const raw = error.message || ''
+    if (error.code === '42883' || /delete_uk_settlement/i.test(raw)) {
+      throw new Error(
+        'В Supabase нет функции delete_uk_settlement. Выполните supabase/patch-settlement-delete-policy.sql в SQL Editor.',
+      )
+    }
+    if (/единственное сообщество/i.test(raw)) {
+      throw new Error('Нельзя удалить единственное сообщество')
+    }
+    fail(error, 'Не удалось удалить сообщество')
   }
 }
 

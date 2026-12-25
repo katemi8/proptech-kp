@@ -649,6 +649,39 @@ AS $$
   ORDER BY s.name;
 $$;
 
+CREATE OR REPLACE FUNCTION public.delete_uk_settlement(p_settlement_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_count int;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Нужна сессия УК';
+  END IF;
+
+  SELECT COUNT(*)::int INTO v_count
+  FROM public.settlements
+  WHERE uk_user_id = v_uid;
+
+  IF v_count <= 1 THEN
+    RAISE EXCEPTION 'Нельзя удалить единственное сообщество';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.settlements
+    WHERE id = p_settlement_id AND uk_user_id = v_uid
+  ) THEN
+    RAISE EXCEPTION 'Недостаточно прав или сообщество не найдено';
+  END IF;
+
+  DELETE FROM public.settlements WHERE id = p_settlement_id AND uk_user_id = v_uid;
+END;
+$$;
+
 -- -----------------------------------------------------------------------------
 -- RLS
 -- -----------------------------------------------------------------------------
@@ -1000,6 +1033,7 @@ GRANT EXECUTE ON FUNCTION public.recover_resident_account(text, text, text) TO a
 GRANT EXECUTE ON FUNCTION public.sync_resident_memberships() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_resident_settlements() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_uk_settlements() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_uk_settlement(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.normalize_phone(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_uk_of(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_resident_of(uuid) TO authenticated;
