@@ -38,6 +38,7 @@ import {
   passEndDate,
 } from '../utils/passDisplay'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
+import { formatUnitLabel } from '../utils/unitDisplay'
 import { formatNewsDateTime, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 import {
@@ -114,7 +115,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
             <p className="text-lg font-semibold text-pine-900">
               {selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
             </p>
-            {selected && <p className="text-base text-stone-600">Участок №{selected.unit}</p>}
+            {selected && <p className="text-base text-stone-600">Участок {formatUnitLabel(selected.unit)}</p>}
           </div>
           <button
             type="button"
@@ -406,8 +407,7 @@ function PassModal({
         validUntil,
         comment: sanitizePlainText(comment),
       })
-      const label = taxi ? 'Такси' : sanitizePlainText(plate)
-      await onSaved(`Пропуск по машине ${label} оформлен`)
+      await onSaved('Пропуск оформлен')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось оформить пропуск')
     } finally {
@@ -605,7 +605,7 @@ function TicketsTab({ membership }: { membership: Membership }) {
       </button>
       {createdNotice && (
         <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">
-          Обращение создано, спасибо! Обновление статуса появится в этом разделе
+          Обращение отправлено
         </p>
       )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}

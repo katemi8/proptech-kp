@@ -19,6 +19,7 @@ import { fetchMyUkSettlements } from '../lib/authApi'
 import {
   createSettlement,
   deleteNews,
+  deleteWhitelistResident,
   updateNews,
   fetchNews,
   fetchPasses,
@@ -43,6 +44,8 @@ import {
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { ResidentInviteCard } from '../components/ResidentInviteCard'
+import { ResidentInviteCopyButton } from '../components/ResidentInviteCopyButton'
+import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
 import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
@@ -62,7 +65,8 @@ import {
   type UkTab,
   type UkNavOptions,
 } from '../utils/appHash'
-import { passMatchesUkSearch } from '../utils/passSearch'
+import { passMatchesUkSearch, vehicleMatchesUkSearch } from '../utils/passSearch'
+import { formatUnitLabel } from '../utils/unitDisplay'
 import { markInviteCopied } from '../utils/ukOnboarding'
 import {
   formatPassSchedule,
@@ -71,7 +75,6 @@ import {
 import {
   formatNewsDateTime,
   formatPhoneDisplay,
-  platesMatchSearch,
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
@@ -242,7 +245,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       <main className="mx-auto max-w-6xl px-4 py-6">
         {loading && <p>Загрузка…</p>}
         {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-        {notice && <p className="mb-4 rounded-xl bg-pine-50 px-3 py-2 text-pine-800">{notice}</p>}
+        {notice && <div className="mb-4"><SuccessNotice>{notice}</SuccessNotice></div>}
 
         {!loading && !selected && (
           <section className="rounded-3xl bg-white p-6 shadow-sm">
@@ -302,6 +305,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 settlementId={selected.settlement_id}
                 focusForm={newsFormFocus}
                 onFocusConsumed={() => setNewsFormFocus(false)}
+                onNotice={setNotice}
               />
             )}
             {tab === 'tickets' && (
@@ -320,6 +324,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
           onClose={() => setCreateOpen(false)}
           onCreated={async (id) => {
             setCreateOpen(false)
+            setNotice('Сообщество создано')
             await reloadSettlements(id)
           }}
         />
@@ -490,6 +495,7 @@ function HomePanel({
               setModal(null)
               onChecklistBump()
             }}
+            onNotice={onNotice}
           />
         </Modal>
       )}
@@ -501,6 +507,7 @@ function HomePanel({
               setModal(null)
               onChecklistBump()
             }}
+            onNotice={onNotice}
           />
         </Modal>
       )}
@@ -511,7 +518,7 @@ function HomePanel({
             settlementName={settlementName}
             onCopied={() => {
               markInviteCopied(settlementId)
-              onNotice('Текст скопирован!')
+              onNotice('Приглашение скопировано')
               onChecklistBump()
             }}
           />
@@ -576,15 +583,15 @@ function PassesPanel({
     passMatchesUkSearch(pass, query, nameMap),
   )
 
-  const filteredVehicles = vehicles.filter(
-    (vehicle) => !query.trim() || platesMatchSearch(vehicle.plate_number, query),
-  )
+  const filteredVehicles = vehicles.filter((vehicle) => vehicleMatchesUkSearch(vehicle, query))
+
+  const searchPlaceholder =
+    subTab === 'permanent' ? 'Госномер или участок' : 'Госномер или ФИО владельца'
 
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-pine-900">Пропуска</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <PassesSearchField query={query} onQueryChange={setQuery} />
       <div className="flex flex-wrap gap-2">
         {(
           [
@@ -596,13 +603,17 @@ function PassesPanel({
           <button
             key={id}
             type="button"
-            onClick={() => onSubTabChange(id)}
+            onClick={() => {
+              onSubTabChange(id)
+              setQuery('')
+            }}
             className={`rounded-xl px-3 py-2 text-sm ${subTab === id ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
           >
             {label}
           </button>
         ))}
       </div>
+      <PassesSearchField query={query} onQueryChange={setQuery} placeholder={searchPlaceholder} />
 
       {subTab !== 'permanent' && (
         <div className="space-y-3">
@@ -613,7 +624,7 @@ function PassesPanel({
                 {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number || 'Без номера'}
               </p>
               <p className="text-sm text-stone-600">
-                {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок №{pass.unit}
+                {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок {formatUnitLabel(pass.unit)}
               </p>
               <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
               {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
@@ -643,7 +654,7 @@ function PassesPanel({
               {filteredVehicles.map((vehicle) => (
                 <tr key={vehicle.id} className="border-t border-stone-100">
                   <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
-                  <td className="px-4 py-3">№{vehicle.unit}</td>
+                  <td className="px-4 py-3">{formatUnitLabel(vehicle.unit)}</td>
                   <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
                 </tr>
               ))}
@@ -655,10 +666,18 @@ function PassesPanel({
   )
 }
 
-function PassesSearchField({ query, onQueryChange }: { query: string; onQueryChange: (value: string) => void }) {
+function PassesSearchField({
+  query,
+  onQueryChange,
+  placeholder,
+}: {
+  query: string
+  onQueryChange: (value: string) => void
+  placeholder: string
+}) {
   return (
     <label className="block text-sm font-medium text-stone-700">
-      Поиск по госномеру или ФИО
+      Поиск
       <div className="relative mt-1">
         <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
         <input
@@ -666,7 +685,7 @@ function PassesSearchField({ query, onQueryChange }: { query: string; onQueryCha
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           maxLength={100}
-          placeholder="Например: А123ВС77 или Иванов"
+          placeholder={placeholder}
         />
       </div>
     </label>
@@ -686,7 +705,7 @@ function ResidentsPanel({
   const [search, setSearch] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -712,24 +731,35 @@ function ResidentsPanel({
 
   return (
     <section className="space-y-4">
+      <h1 className="text-xl font-semibold text-pine-900">Жители</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      {notice && <p className="rounded-xl bg-pine-50 px-3 py-2 text-pine-800">{notice}</p>}
-      <ResidentInviteCard
-        settlementId={settlementId}
-        settlementName={settlementName}
-        onCopied={() => onNotice('Текст скопирован!')}
-      />
       {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
-      <div className="rounded-3xl bg-white p-4 shadow-sm">
-        <UkAddResidentForm settlementId={settlementId} onSuccess={() => void load()} />
+      <div className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+          <div className="min-w-0 flex-1">
+            <UkAddResidentForm
+              settlementId={settlementId}
+              layout="compact"
+              onNotice={onNotice}
+              onSuccess={() => void load()}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm font-medium"
+            >
+              Массовый импорт из Excel / CSV
+            </button>
+            <ResidentInviteCopyButton
+              settlementId={settlementId}
+              settlementName={settlementName}
+              onCopied={() => onNotice('Приглашение скопировано')}
+            />
+          </div>
+        </div>
       </div>
-      <button
-        type="button"
-        onClick={() => setImportOpen(true)}
-        className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-medium"
-      >
-        Массовый импорт из Excel / CSV
-      </button>
       <label className="block text-sm font-medium text-stone-700">
         Поиск по участку, телефону или ФИО
         <div className="relative mt-1">
@@ -757,27 +787,56 @@ function ResidentsPanel({
           <tbody>
             {filteredRows.map((row) => (
               <tr key={row.id} className="border-t border-stone-100">
-                <td className="px-4 py-3">№{row.unit}</td>
+                <td className="px-4 py-3">{formatUnitLabel(row.unit)}</td>
                 <td className="px-4 py-3">{formatPhoneDisplay(row.phone)}</td>
                 <td className="px-4 py-3">{row.full_name || '—'}</td>
                 <td className="px-4 py-3">
                   <StatusBadge tone={row.is_activated ? 'green' : 'amber'}>
-                    {row.is_activated ? 'Активирован' : 'Ожидает входа'}
+                    {row.is_activated ? 'Активирован' : 'Не заходил'}
                   </StatusBadge>
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    className="text-sm text-pine-700 underline"
-                    onClick={() =>
-                      void resetResidentPassword(row.id)
-                        .then(load)
-                        .then(() => setNotice('Пароль сброшен. Житель задаст новый пароль через «Первый вход».'))
-                        .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
-                    }
-                  >
-                    Сбросить пароль
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      className="text-sm text-pine-700 underline"
+                      onClick={() =>
+                        void resetResidentPassword(row.id)
+                          .then(load)
+                          .then(() =>
+                            onNotice(
+                              'Пароль сброшен. Житель задаст новый пароль во вкладке «Регистрация».',
+                            ),
+                          )
+                          .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
+                      }
+                    >
+                      Сбросить пароль
+                    </button>
+                    {deleteConfirmId === row.id ? (
+                      <InlineDeleteConfirm
+                        active
+                        onConfirm={() =>
+                          void deleteWhitelistResident(settlementId, row.id)
+                            .then(load)
+                            .then(() => {
+                              setDeleteConfirmId(null)
+                              onNotice('Житель удалён')
+                            })
+                            .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось удалить'))
+                        }
+                        onCancel={() => setDeleteConfirmId(null)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-sm text-red-700 underline"
+                        onClick={() => setDeleteConfirmId(row.id)}
+                      >
+                        Удалить
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -788,9 +847,9 @@ function ResidentsPanel({
         <ImportModal
           settlementId={settlementId}
           onClose={() => setImportOpen(false)}
-          onDone={async (message) => {
+          onDone={async () => {
             setImportOpen(false)
-            setNotice(message)
+            onNotice('Жители добавлены')
             await load()
           }}
         />
@@ -834,7 +893,7 @@ function ImportModal({
 }: {
   settlementId: string
   onClose: () => void
-  onDone: (message: string) => Promise<void>
+  onDone: () => Promise<void>
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -861,7 +920,7 @@ function ImportModal({
       ].filter(Boolean)
       const message = lines.join('\n')
       setReport(message)
-      await onDone(`Импорт завершён: ${parsed.rows.length} из ${parsed.total}`)
+      await onDone()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка импорта')
     } finally {
@@ -901,10 +960,12 @@ function NewsPanel({
   settlementId,
   focusForm,
   onFocusConsumed,
+  onNotice,
 }: {
   settlementId: string
   focusForm?: boolean
   onFocusConsumed?: () => void
+  onNotice: (message: string) => void
 }) {
   const formRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<NewsItem[]>([])
@@ -955,7 +1016,7 @@ function NewsPanel({
         </div>
       )}
       <div ref={formRef} className="rounded-3xl bg-white p-4 shadow-sm">
-        <UkPublishNewsForm settlementId={settlementId} onSuccess={() => void load()} />
+        <UkPublishNewsForm settlementId={settlementId} onNotice={onNotice} onSuccess={() => void load()} />
       </div>
       <div className="space-y-3">
         {items.map((item) => {
@@ -1241,7 +1302,7 @@ function TicketsPanel({
               <p className="text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
               <p className="mt-1 font-semibold text-pine-900">
                 {residentName || 'Житель'}
-                {ticket.unit ? ` · участок №${ticket.unit}` : ''}
+                {ticket.unit ? ` · участок ${formatUnitLabel(ticket.unit)}` : ''}
               </p>
               <p className="mt-2 text-stone-700">{ticket.description}</p>
             </div>
