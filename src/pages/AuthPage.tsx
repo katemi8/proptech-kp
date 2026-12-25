@@ -2,7 +2,6 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Building2, Home, Trees } from 'lucide-react'
 import {
   activateResidentForSettlement,
-  checkWhitelistForSettlement,
   loginResident,
   loginUk,
   lookupResidentSettlements,
@@ -267,19 +266,14 @@ export function AuthPage() {
         setError('Номер указан в нескольких сообществах. Обратитесь в УК.')
         return
       }
-      const settlementId = hits[0].settlement_id
-      const check = await checkWhitelistForSettlement(settlementId, phone)
-      if (!check.found) {
-        setError(NOT_IN_RESIDENT_LIST_MESSAGE)
-        return
-      }
-      if (check.is_activated) {
+      const hit = hits[0]
+      if (hit.is_activated === true && hit.must_reactivate !== true) {
         setResidentSubTab('login')
         setError('')
         setInfo(RESIDENT_ALREADY_REGISTERED_MESSAGE)
         return
       }
-      await activateResidentForSettlement(settlementId, phone, password, residentCodeWord, true)
+      await activateResidentForSettlement(hit.settlement_id, phone, password, residentCodeWord, true)
     } catch (err) {
       setError(toUserError(err, 'Не удалось зарегистрироваться'))
     } finally {
