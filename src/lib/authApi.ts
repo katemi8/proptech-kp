@@ -17,7 +17,7 @@ function rpcError(error: { message?: string; details?: string } | null, fallback
 export async function fetchSettlementByInvite(invite: string): Promise<SettlementPublic | null> {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_settlement_by_invite', { p_invite: invite })
-  if (error) rpcError(error, 'Не удалось проверить код посёлка')
+  if (error) rpcError(error, 'Не удалось проверить код доступа')
   const row = Array.isArray(data) ? data[0] : data
   if (!row) return null
   return row as SettlementPublic
@@ -45,7 +45,7 @@ export async function checkWhitelist(invite: string, phone: string) {
 export async function lookupResidentSettlements(phone: string): Promise<WhitelistHit[]> {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('lookup_resident_settlements', { p_phone: phone })
-  if (error) rpcError(error, 'Не удалось найти посёлки')
+  if (error) rpcError(error, 'Не удалось найти территории')
   return (data ?? []) as WhitelistHit[]
 }
 
@@ -77,7 +77,7 @@ export async function loginResident(phone: string, password: string) {
   const memberships = await fetchMyResidentSettlements()
   if (memberships.length === 0) {
     await supabase.auth.signOut()
-    throw new Error('Доступ сброшен. Задайте новый пароль по инвайт-ссылке.')
+    throw new Error('Доступ сброшен. Задайте новый пароль по ссылке с кодом доступа.')
   }
 }
 
@@ -122,7 +122,7 @@ export async function activateResident(
 export async function fetchMyResidentSettlements() {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_my_resident_settlements')
-  if (error) rpcError(error, 'Не удалось загрузить посёлки жителя')
+  if (error) rpcError(error, 'Не удалось загрузить территории жителя')
   return (data ?? []) as Array<{
     settlement_id: string
     settlement_name: string
@@ -136,7 +136,7 @@ export async function fetchMyResidentSettlements() {
 export async function fetchMyUkSettlements() {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_my_uk_settlements')
-  if (error) rpcError(error, 'Не удалось загрузить посёлки УК')
+  if (error) rpcError(error, 'Не удалось загрузить территории УК')
   return (data ?? []) as Array<{
     settlement_id: string
     settlement_name: string

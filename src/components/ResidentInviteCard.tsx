@@ -19,8 +19,8 @@ export function ResidentInviteCard({ settlementId, settlementName, inviteCode, o
 
   return (
     <div className="rounded-2xl border border-pine-100 bg-pine-50/60 p-4">
-      <h3 className="text-base font-semibold text-pine-900">Приглашение в чат посёлка</h3>
-      <p className="mt-1 text-sm text-stone-600">Готовый текст для WhatsApp или Telegram — с названием посёлка, кодом и ссылкой.</p>
+      <h3 className="text-base font-semibold text-pine-900">Приглашение в общий чат</h3>
+      <p className="mt-1 text-sm text-stone-600">Готовый текст для WhatsApp или Telegram — с названием территории, кодом доступа и ссылкой.</p>
       <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-white p-3 text-xs text-stone-700">{text}</pre>
       <button
         type="button"

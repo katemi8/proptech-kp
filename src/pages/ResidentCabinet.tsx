@@ -131,7 +131,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
 
         {needsPick && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h1 className="text-2xl font-semibold text-pine-900">В какой посёлок войти?</h1>
+            <h1 className="text-2xl font-semibold text-pine-900">На какую территорию войти?</h1>
             <div className="mt-4 grid gap-3">
               {rows.map((row) => (
                 <button
@@ -470,11 +470,7 @@ function PassModal({
             required={taxi}
             minLength={taxi ? 10 : undefined}
             maxLength={100}
-            placeholder={
-              taxi
-                ? 'Например: Курьер Ozon, белая машина без номера'
-                : 'Например: Белый фургон или марка/цвет машины для быстрого опознания на КПП'
-            }
+            placeholder={taxi ? 'Например: Курьер Ozon, белая машина без номера' : 'Тип машины, цвет и т.д.'}
           />
         </label>
         {taxi && commentLen < 10 && <p className="text-xs text-stone-500">Минимум 10 символов в комментарии для такси/курьера</p>}
