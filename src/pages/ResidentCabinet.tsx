@@ -19,6 +19,7 @@ import {
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { PageLoader } from '../components/PageLoader'
 import { NewsDetailModal } from '../components/NewsDetailModal'
 import { ResidentNewsCard } from '../components/ResidentNewsCard'
 import { VisitDateRangePicker } from '../components/VisitDateRangePicker'
@@ -143,7 +144,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       </header>
 
       <main className="mx-auto max-w-lg px-4 py-5">
-        {loading && <p>Загрузка…</p>}
+        {loading && <PageLoader compact label="Загружаем профиль…" />}
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
 
         {multipleCommunities && (

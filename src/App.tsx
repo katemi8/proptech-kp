@@ -1,13 +1,23 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { PageLoader } from './components/PageLoader'
 import { SetupScreen } from './components/SetupScreen'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
-import { AuthPage } from './pages/AuthPage'
-import { HomePage } from './pages/HomePage'
+
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
+
+function hideStaticSplash() {
+  document.getElementById('app-splash')?.remove()
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(!isSupabaseConfigured)
+
+  useEffect(() => {
+    hideStaticSplash()
+  }, [])
 
   useEffect(() => {
     if (!supabase) return
@@ -22,10 +32,10 @@ export default function App() {
   }, [])
 
   if (!isSupabaseConfigured) return <SetupScreen />
-  if (!ready) {
-    return (
-      <main className="flex min-h-svh items-center justify-center text-pine-800">Загрузка…</main>
-    )
-  }
-  return session ? <HomePage /> : <AuthPage />
+  if (!ready) return <PageLoader label="Проверяем вход…" />
+  return (
+    <Suspense fallback={<PageLoader />}>
+      {session ? <HomePage session={session} /> : <AuthPage />}
+    </Suspense>
+  )
 }
