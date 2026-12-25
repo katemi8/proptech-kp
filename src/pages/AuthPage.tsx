@@ -121,6 +121,57 @@ export function AuthPage() {
     setError('')
   }
 
+  function clearAuthMessages() {
+    setError('')
+    setInfo('')
+    setFieldErrors({})
+  }
+
+  function resetResidentFields() {
+    setPhone('')
+    setPassword('')
+    setPasswordRepeat('')
+    setConsentPdn(false)
+    setAcceptPolicy(false)
+    setResidentCodeWord('')
+  }
+
+  function resetUkFields() {
+    setEmail('')
+    setPassword('')
+    setPasswordRepeat('')
+    setUkConsentPdn(false)
+    setUkAcceptPolicy(false)
+    setSecretWord('')
+  }
+
+  function selectRoleTab(next: RoleTab) {
+    if (next === tab) return
+    resetResidentFields()
+    resetUkFields()
+    clearAuthMessages()
+    if (next === 'resident') {
+      setResidentSubTab('login')
+    } else {
+      setUkView('login')
+    }
+    setTab(next)
+  }
+
+  function selectResidentSubTab(next: ResidentSubTab) {
+    if (next === residentSubTab) return
+    resetResidentFields()
+    clearAuthMessages()
+    setResidentSubTab(next)
+  }
+
+  function selectUkView(next: UkView) {
+    if (next === ukView) return
+    resetUkFields()
+    clearAuthMessages()
+    setUkView(next)
+  }
+
   function failField(field: AuthField, message: string) {
     setFieldErrors({ [field]: message })
     setError(`${FIELD_LABELS[field]}: ${message}`)
@@ -348,11 +399,7 @@ export function AuthPage() {
             <div className="grid grid-cols-2 rounded-2xl bg-white p-1 shadow-sm">
               <button
                 type="button"
-                onClick={() => {
-                  setTab('resident')
-                  setError('')
-                  setInfo('')
-                }}
+                onClick={() => selectRoleTab('resident')}
                 className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium ${
                   tab === 'resident' ? 'bg-pine-700 text-white' : 'text-stone-600'
                 }`}
@@ -363,11 +410,7 @@ export function AuthPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setTab('uk')
-                  setError('')
-                  setInfo('')
-                }}
+                onClick={() => selectRoleTab('uk')}
                 className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium ${
                   tab === 'uk' ? 'bg-pine-700 text-white' : 'text-stone-600'
                 }`}
@@ -439,10 +482,7 @@ export function AuthPage() {
                       <button
                         type="button"
                         className="min-h-11 text-sm text-pine-700 underline"
-                        onClick={() => {
-                          setResidentSubTab('login')
-                          setError('')
-                        }}
+                        onClick={() => selectResidentSubTab('login')}
                       >
                         Назад ко входу
                       </button>
@@ -452,10 +492,7 @@ export function AuthPage() {
                       <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setResidentSubTab('login')
-                            setError('')
-                          }}
+                          onClick={() => selectResidentSubTab('login')}
                           className={`min-h-[42px] rounded-lg px-2 py-2 text-base font-medium sm:px-3 sm:text-sm ${
                             residentSubTab === 'login' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
                           }`}
@@ -464,10 +501,7 @@ export function AuthPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setResidentSubTab('register')
-                            setError('')
-                          }}
+                          onClick={() => selectResidentSubTab('register')}
                           className={`min-h-[42px] rounded-lg px-2 py-2 text-base font-medium sm:px-3 sm:text-sm ${
                             residentSubTab === 'register' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
                           }`}
@@ -503,11 +537,7 @@ export function AuthPage() {
                       <button
                         type="button"
                         className="min-h-11 text-sm text-pine-700 underline"
-                        onClick={() => {
-                          setResidentSubTab('recover')
-                          setError('')
-                          setInfo('')
-                        }}
+                        onClick={() => selectResidentSubTab('recover')}
                       >
                         Забыли пароль?
                       </button>
@@ -628,10 +658,10 @@ export function AuthPage() {
                     {busy ? 'Отправка...' : 'Войти'}
                   </button>
                   <div className="flex flex-wrap justify-between gap-2 text-sm">
-                    <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => setUkView('register')}>
+                    <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => selectUkView('register')}>
                       Регистрация
                     </button>
-                    <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => setUkView('recover')}>
+                    <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => selectUkView('recover')}>
                       Восстановить пароль
                     </button>
                   </div>
@@ -713,7 +743,7 @@ export function AuthPage() {
                   >
                     {busy ? 'Отправка...' : 'Зарегистрироваться'}
                   </button>
-                  <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => setUkView('login')}>
+                  <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => selectUkView('login')}>
                     Уже есть аккаунт
                   </button>
                 </form>
@@ -785,7 +815,7 @@ export function AuthPage() {
                   >
                     {busy ? 'Сохранение...' : 'Сохранить новый пароль'}
                   </button>
-                  <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => setUkView('login')}>
+                  <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => selectUkView('login')}>
                     Назад ко входу
                   </button>
                 </form>
