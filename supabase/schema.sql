@@ -678,6 +678,11 @@ CREATE POLICY settlements_update ON public.settlements
   USING (uk_user_id = auth.uid())
   WITH CHECK (uk_user_id = auth.uid());
 
+DROP POLICY IF EXISTS settlements_delete ON public.settlements;
+CREATE POLICY settlements_delete ON public.settlements
+  FOR DELETE TO authenticated
+  USING (uk_user_id = auth.uid());
+
 DROP POLICY IF EXISTS uk_profiles_own ON public.uk_profiles;
 CREATE POLICY uk_profiles_own ON public.uk_profiles
   FOR SELECT TO authenticated
