@@ -12,7 +12,7 @@ import {
   registerUk,
   toUserError,
 } from '../lib/authApi'
-import { readCommunityIdFromUrl } from '../utils/ukOnboarding'
+import { readCommunityIdFromUrl, TEST_SOSNA_SETTLEMENT_ID } from '../utils/ukOnboarding'
 import type { SettlementPublic } from '../lib/types'
 import { PhoneField } from '../components/PhoneField'
 import { PdConsentCheckboxes } from '../components/PdConsentCheckboxes'
@@ -32,6 +32,7 @@ type UkView = 'login' | 'register' | 'recover'
 
 const DEMO_RESIDENT_PHONE = '+7 (999) 555-44-33'
 const DEMO_RESIDENT_PASSWORD = '123456'
+const DEMO_RESIDENT_CODE_WORD = 'Барсик'
 const DEMO_UK_EMAIL = 'uk@sosna.ru'
 const DEMO_UK_PASSWORD = '123456'
 
@@ -126,9 +127,28 @@ export function AuthPage() {
     setInfo('')
     setBusy(true)
     try {
-      await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
+      try {
+        await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
+        return
+      } catch (loginErr) {
+        const check = await checkWhitelistForSettlement(TEST_SOSNA_SETTLEMENT_ID, DEMO_RESIDENT_PHONE)
+        if (!check.found) {
+          throw loginErr
+        }
+        if (!check.is_activated) {
+          await activateResidentForSettlement(
+            TEST_SOSNA_SETTLEMENT_ID,
+            DEMO_RESIDENT_PHONE,
+            DEMO_RESIDENT_PASSWORD,
+            DEMO_RESIDENT_CODE_WORD,
+            true,
+          )
+          return
+        }
+        throw loginErr
+      }
     } catch (err) {
-      setError(toUserError(err, 'Демо-житель недоступен. Выполните SQL-скрипт в Supabase.'))
+      setError(toUserError(err, 'Демо-житель недоступен. Выполните patch-resident-secret-word-demo.sql в Supabase.'))
     } finally {
       setBusy(false)
     }
