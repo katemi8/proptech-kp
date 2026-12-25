@@ -2,11 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { PhoneField } from './PhoneField'
 import { inputClass } from './ui'
 import { addWhitelistResident, createNews } from '../lib/dataApi'
-import {
-  encodeNewsBody,
-  NEWS_BADGE_OPTIONS,
-  type NewsBadgeKind,
-} from '../utils/newsBadge'
+import { encodeNewsBody } from '../utils/newsBadge'
 import { normalizeUnitForStorage } from '../utils/unitDisplay'
 import { normalizePhone, sanitizePlainText } from '../utils/validation'
 
@@ -58,7 +54,7 @@ export function UkAddResidentForm({
       : 'grid gap-3 md:grid-cols-2'
 
   return (
-    <form className={gridClass} onSubmit={(event) => void onSubmit(event)}>
+    <form className={gridClass} onSubmit={(event) => void onSubmit(event)} noValidate>
       <label className="text-sm font-medium">
         Участок *
         <input
@@ -116,7 +112,6 @@ export function UkPublishNewsForm({
 }) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
-  const [badgeKind, setBadgeKind] = useState<NewsBadgeKind>('announcement')
   const [pinned, setPinned] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -127,16 +122,14 @@ export function UkPublishNewsForm({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!canPublish) return
+    if (!canPublish) {
+      setError('Минимум 5 символов в заголовке и 10 в описании')
+      return
+    }
     setError('')
     setBusy(true)
     try {
-      await createNews(
-        settlementId,
-        sanitizePlainText(title),
-        encodeNewsBody(badgeKind, sanitizePlainText(content)),
-        pinned,
-      )
+      await createNews(settlementId, sanitizePlainText(title), encodeNewsBody(sanitizePlainText(content)), pinned)
       setTitle('')
       setContent('')
       setPinned(false)
@@ -150,29 +143,7 @@ export function UkPublishNewsForm({
   }
 
   return (
-    <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
-        <div className="flex flex-wrap gap-2">
-          {NEWS_BADGE_OPTIONS.map((option) => (
-            <label
-              key={option.id}
-              className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${
-                badgeKind === option.id ? 'border-pine-600 bg-pine-50' : 'border-stone-200'
-              }`}
-            >
-              <input
-                type="radio"
-                name="news-badge-modal"
-                className="sr-only"
-                checked={badgeKind === option.id}
-                onChange={() => setBadgeKind(option.id)}
-              />
-              {option.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+    <form className="space-y-3" onSubmit={(event) => void onSubmit(event)} noValidate>
       <label className="block text-sm font-medium">
         <span className="flex items-baseline justify-between gap-2">
           Заголовок *
@@ -182,8 +153,6 @@ export function UkPublishNewsForm({
           className={inputClass}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          required
-          minLength={5}
           maxLength={100}
           placeholder="Например: Отключение воды 28 декабря"
         />
@@ -197,8 +166,6 @@ export function UkPublishNewsForm({
           className={`${inputClass} min-h-28`}
           value={content}
           onChange={(event) => setContent(event.target.value)}
-          required
-          minLength={10}
           maxLength={600}
           placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
         />
@@ -207,9 +174,6 @@ export function UkPublishNewsForm({
         <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
         Закрепить наверху
       </label>
-      {!canPublish && !busy && (
-        <p className="text-xs text-stone-500">Минимум 5 символов в заголовке и 10 в описании</p>
-      )}
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button
         type="submit"

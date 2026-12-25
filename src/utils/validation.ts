@@ -245,6 +245,11 @@ export function sanitizePlateInput(value: string): string {
   return value.replace(/[^\p{L}\p{N}\s-]/gu, '').slice(0, 15)
 }
 
+export function formatPlateDisplay(plate: string | null | undefined): string {
+  if (!plate?.trim()) return 'Без номера'
+  return plate.trim().toUpperCase()
+}
+
 export function formatNewsDateTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '—'

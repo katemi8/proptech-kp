@@ -28,7 +28,7 @@ export function ResidentInviteCopyButton({
       className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-pine-200 bg-white px-3 py-2.5 text-sm font-medium text-pine-800 ${className}`}
     >
       <Copy className="h-4 w-4" aria-hidden />
-      Скопировать приглашение в чат
+      Скопировать текст для чата
     </button>
   )
 }

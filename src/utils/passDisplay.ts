@@ -1,4 +1,5 @@
 import type { GuestPass } from '../lib/types'
+import { formatPlateDisplay } from './validation'
 
 export function formatIsoDateRu(isoDate: string): string {
   const [year, month, day] = isoDate.split('-')
@@ -38,5 +39,5 @@ export function addIsoDays(isoDate: string, days: number): string {
 }
 
 export function passLabel(pass: GuestPass): string {
-  return pass.is_taxi_or_courier ? 'Такси' : pass.plate_number || 'Без номера'
+  return pass.is_taxi_or_courier ? 'Такси' : formatPlateDisplay(pass.plate_number)
 }

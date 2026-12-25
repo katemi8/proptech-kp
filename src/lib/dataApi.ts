@@ -93,7 +93,7 @@ export async function createSettlement(name: string, ukContacts: string) {
       await createNews(
         data.id,
         AUTO_WELCOME_NEWS_TITLE,
-        encodeNewsBody('announcement', AUTO_WELCOME_NEWS_BODY),
+        encodeNewsBody(AUTO_WELCOME_NEWS_BODY),
         true,
       )
       return data

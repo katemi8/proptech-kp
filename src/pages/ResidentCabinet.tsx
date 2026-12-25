@@ -37,9 +37,10 @@ import {
   isPassRelevantForHome,
   passEndDate,
 } from '../utils/passDisplay'
+import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatUnitLabel } from '../utils/unitDisplay'
-import { formatNewsDateTime, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
+import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 import {
   clearResidentSettlementId,
@@ -54,6 +55,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   const [selectedId, setSelectedId] = useState<string | null>(() => readResidentSettlementId())
   const [tab, setTab] = useState<ResidentTab>(() => residentTabFromHash(parseAppHash()))
   const [ticketsTabDot, setTicketsTabDot] = useState(false)
+  const [newsTabDot, setNewsTabDot] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -98,13 +100,25 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
     if (tab === 'tickets') {
       markTicketsTabSeen(selected.settlement_id, selected.phone)
       setTicketsTabDot(false)
-      return
     }
-    void fetchTickets(selected.settlement_id, selected.phone)
-      .then((rows) => {
-        setTicketsTabDot(hasUnreadUkTicketUpdates(rows, selected.settlement_id, selected.phone))
+    if (tab === 'news') {
+      markNewsTabSeen(selected.settlement_id)
+      setNewsTabDot(false)
+    }
+    if (tab === 'tickets') return
+    if (tab === 'news') return
+    void Promise.all([
+      fetchTickets(selected.settlement_id, selected.phone),
+      fetchNews(selected.settlement_id),
+    ])
+      .then(([tickets, news]) => {
+        setTicketsTabDot(hasUnreadUkTicketUpdates(tickets, selected.settlement_id, selected.phone))
+        setNewsTabDot(hasUnreadNews(news, selected.settlement_id))
       })
-      .catch(() => setTicketsTabDot(false))
+      .catch(() => {
+        setTicketsTabDot(false)
+        setNewsTabDot(false)
+      })
   }, [selected, tab])
 
   return (
@@ -166,6 +180,12 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
                 <Icon className="h-5 w-5" aria-hidden />
                 {label}
                 {id === 'tickets' && ticketsTabDot && tab !== 'tickets' && (
+                  <span
+                    className="absolute right-[calc(50%-1.75rem)] top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+                    aria-hidden
+                  />
+                )}
+                {id === 'news' && newsTabDot && tab !== 'news' && (
                   <span
                     className="absolute right-[calc(50%-1.75rem)] top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
                     aria-hidden
@@ -273,7 +293,9 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
                 </div>
               )}
               <div className="pr-10">
-                <p className="text-lg font-semibold">{pass.is_taxi_or_courier ? 'Такси / Курьер' : pass.plate_number}</p>
+                <p className="text-lg font-semibold">
+                  {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
+                </p>
                 <p className="text-stone-600">{formatPassSchedule(pass)}</p>
                 {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
               </div>
@@ -295,7 +317,7 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
         {vehicles.map((vehicle) => (
           <article key={vehicle.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
             <div>
-              <p className="text-lg font-semibold">{vehicle.plate_number}</p>
+              <p className="text-lg font-semibold">{formatPlateDisplay(vehicle.plate_number)}</p>
               {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
             </div>
             {confirmDeleteVehicleId === vehicle.id ? (

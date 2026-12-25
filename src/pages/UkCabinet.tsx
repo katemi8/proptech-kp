@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Building2,
   Car,
@@ -12,7 +12,6 @@ import {
   User,
   Users,
 } from 'lucide-react'
-import { NewsBadgeTag } from '../components/NewsBadgeTag'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
@@ -27,7 +26,6 @@ import {
   fetchVehicles,
   fetchWhitelist,
   importWhitelist,
-  communityInviteUrl,
   resetResidentPassword,
   setNewsPinned,
   todayIsoDate,
@@ -43,19 +41,12 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
-import { ResidentInviteCard } from '../components/ResidentInviteCard'
-import { ResidentInviteCopyButton } from '../components/ResidentInviteCopyButton'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
 import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
-import {
-  encodeNewsBody,
-  NEWS_BADGE_OPTIONS,
-  parseNewsBody,
-  type NewsBadgeKind,
-} from '../utils/newsBadge'
+import { encodeNewsBody, parseNewsBody } from '../utils/newsBadge'
 import {
   ensureAppHash,
   parseAppHash,
@@ -67,7 +58,7 @@ import {
 } from '../utils/appHash'
 import { passMatchesUkSearch, vehicleMatchesUkSearch } from '../utils/passSearch'
 import { formatUnitLabel } from '../utils/unitDisplay'
-import { markInviteCopied } from '../utils/ukOnboarding'
+import { buildResidentChatInviteText, markInviteCopied } from '../utils/ukOnboarding'
 import {
   formatPassSchedule,
   isPassCoversDate,
@@ -75,6 +66,7 @@ import {
 import {
   formatNewsDateTime,
   formatPhoneDisplay,
+  formatPlateDisplay,
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
@@ -93,7 +85,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
-  const [newsFormFocus, setNewsFormFocus] = useState(false)
+  const [newsCreateBoot, setNewsCreateBoot] = useState(false)
   const [checklistRefresh, setChecklistRefresh] = useState(0)
   const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
   const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
@@ -172,9 +164,9 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     writeAppHash(ukHashFromTab(next))
   }
 
-  function navigateUk(tab: UkTab, options?: UkNavOptions & { focusNewsForm?: boolean }) {
+  function navigateUk(tab: UkTab, options?: UkNavOptions) {
     goTab(tab)
-    if (options?.focusNewsForm) setNewsFormFocus(true)
+    if (options?.openNewsCreate) setNewsCreateBoot(true)
     if (options?.passSubTab) setPassSubTab(options.passSubTab)
     if (options?.ticketFilter) setTicketFilterBoot(options.ticketFilter)
   }
@@ -183,10 +175,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     setChecklistRefresh((value) => value + 1)
   }
 
-  async function copyInvite() {
+  async function copyChatText() {
     if (!selected) return
-    await navigator.clipboard.writeText(communityInviteUrl(selected.settlement_id))
-    setNotice('Ссылка на сервис скопирована')
+    const text = buildResidentChatInviteText(selected.settlement_name, selected.settlement_id)
+    await navigator.clipboard.writeText(text)
+    markInviteCopied(selected.settlement_id)
+    setNotice('Текст для чата скопирован')
+    bumpChecklist()
   }
 
   return (
@@ -224,11 +219,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             <button
               type="button"
               disabled={!selected}
-              onClick={() => void copyInvite()}
+              onClick={() => void copyChatText()}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:opacity-50"
             >
               <Copy className="h-4 w-4" aria-hidden />
-              Скопировать ссылку на сервис
+              Скопировать текст для чата
             </button>
             <button
               type="button"
@@ -294,17 +289,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               <PassesPanel settlementId={selected.settlement_id} subTab={passSubTab} onSubTabChange={setPassSubTab} />
             )}
             {tab === 'residents' && (
-              <ResidentsPanel
-                settlementId={selected.settlement_id}
-                settlementName={selected.settlement_name}
-                onNotice={setNotice}
-              />
+              <ResidentsPanel settlementId={selected.settlement_id} onNotice={setNotice} />
             )}
             {tab === 'news' && (
               <NewsPanel
                 settlementId={selected.settlement_id}
-                focusForm={newsFormFocus}
-                onFocusConsumed={() => setNewsFormFocus(false)}
+                openCreate={newsCreateBoot}
+                onCreateConsumed={() => setNewsCreateBoot(false)}
                 onNotice={setNotice}
               />
             )}
@@ -398,7 +389,7 @@ function CreateSettlementModal({
   )
 }
 
-type HomeModal = 'resident' | 'news' | 'invite' | null
+type HomeModal = 'resident' | 'news' | null
 
 function HomePanel({
   settlementId,
@@ -452,7 +443,7 @@ function HomePanel({
             onClick={() => setModal('news')}
             className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
           >
-            + Новость
+            + Создать новость
           </button>
           <button
             type="button"
@@ -466,11 +457,11 @@ function HomePanel({
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
+        settlementName={settlementName}
         refreshKey={checklistRefresh}
-        onOpenResidents={() => setModal('resident')}
-        onOpenNews={() => setModal('news')}
-        onOpenInvite={() => setModal('invite')}
-        onReset={onChecklistBump}
+        onOpenResidents={() => onNavigate('residents')}
+        onOpenNews={() => onNavigate('news', { openNewsCreate: true })}
+        onChatCopied={() => onNotice('Текст для чата скопирован')}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -500,7 +491,7 @@ function HomePanel({
         </Modal>
       )}
       {modal === 'news' && (
-        <Modal title="Новая новость" onClose={() => setModal(null)}>
+        <Modal title="Создать новость" onClose={() => setModal(null)}>
           <UkPublishNewsForm
             settlementId={settlementId}
             onSuccess={() => {
@@ -508,19 +499,6 @@ function HomePanel({
               onChecklistBump()
             }}
             onNotice={onNotice}
-          />
-        </Modal>
-      )}
-      {modal === 'invite' && (
-        <Modal title="Приглашение жителям" onClose={() => setModal(null)}>
-          <ResidentInviteCard
-            settlementId={settlementId}
-            settlementName={settlementName}
-            onCopied={() => {
-              markInviteCopied(settlementId)
-              onNotice('Приглашение скопировано')
-              onChecklistBump()
-            }}
           />
         </Modal>
       )}
@@ -586,7 +564,7 @@ function PassesPanel({
   const filteredVehicles = vehicles.filter((vehicle) => vehicleMatchesUkSearch(vehicle, query))
 
   const searchPlaceholder =
-    subTab === 'permanent' ? 'Госномер или участок' : 'Госномер или ФИО владельца'
+    subTab === 'permanent' ? 'Например: А123ВС77 или №42' : 'Госномер или ФИО владельца'
 
   return (
     <section className="space-y-4">
@@ -621,7 +599,7 @@ function PassesPanel({
           {filteredPasses.map((pass) => (
             <article key={pass.id} className="rounded-2xl border border-stone-200 bg-white p-4">
               <p className="text-lg font-semibold text-pine-900">
-                {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number || 'Без номера'}
+                {pass.is_taxi_or_courier ? 'Такси/Курьер' : formatPlateDisplay(pass.plate_number)}
               </p>
               <p className="text-sm text-stone-600">
                 {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок {formatUnitLabel(pass.unit)}
@@ -653,7 +631,7 @@ function PassesPanel({
               )}
               {filteredVehicles.map((vehicle) => (
                 <tr key={vehicle.id} className="border-t border-stone-100">
-                  <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
+                  <td className="px-4 py-3 font-medium">{formatPlateDisplay(vehicle.plate_number)}</td>
                   <td className="px-4 py-3">{formatUnitLabel(vehicle.unit)}</td>
                   <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
                 </tr>
@@ -694,16 +672,15 @@ function PassesSearchField({
 
 function ResidentsPanel({
   settlementId,
-  settlementName,
   onNotice,
 }: {
   settlementId: string
-  settlementName: string
   onNotice: (message: string) => void
 }) {
   const [rows, setRows] = useState<WhitelistResident[]>([])
   const [search, setSearch] = useState('')
   const [importOpen, setImportOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [error, setError] = useState('')
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
@@ -731,35 +708,27 @@ function ResidentsPanel({
 
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold text-pine-900">Жители</h1>
-      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
-      <div className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-          <div className="min-w-0 flex-1">
-            <UkAddResidentForm
-              settlementId={settlementId}
-              layout="compact"
-              onNotice={onNotice}
-              onSuccess={() => void load()}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm font-medium"
-            >
-              Массовый импорт из Excel / CSV
-            </button>
-            <ResidentInviteCopyButton
-              settlementId={settlementId}
-              settlementName={settlementName}
-              onCopied={() => onNotice('Приглашение скопировано')}
-            />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-pine-900">Жители</h1>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+          >
+            + Добавить жителя
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium"
+          >
+            Массовый импорт (Excel / CSV)
+          </button>
         </div>
       </div>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
       <label className="block text-sm font-medium text-stone-700">
         Поиск по участку, телефону или ФИО
         <div className="relative mt-1">
@@ -843,6 +812,18 @@ function ResidentsPanel({
           </tbody>
         </table>
       </div>
+      {addOpen && (
+        <Modal title="Добавить жителя" onClose={() => setAddOpen(false)}>
+          <UkAddResidentForm
+            settlementId={settlementId}
+            onNotice={onNotice}
+            onSuccess={() => {
+              setAddOpen(false)
+              void load()
+            }}
+          />
+        </Modal>
+      )}
       {importOpen && (
         <ImportModal
           settlementId={settlementId}
@@ -958,18 +939,18 @@ function ImportModal({
 
 function NewsPanel({
   settlementId,
-  focusForm,
-  onFocusConsumed,
+  openCreate,
+  onCreateConsumed,
   onNotice,
 }: {
   settlementId: string
-  focusForm?: boolean
-  onFocusConsumed?: () => void
+  openCreate?: boolean
+  onCreateConsumed?: () => void
   onNotice: (message: string) => void
 }) {
-  const formRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<NewsItem[]>([])
   const [editing, setEditing] = useState<NewsItem | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
@@ -982,10 +963,10 @@ function NewsPanel({
   }, [settlementId])
 
   useEffect(() => {
-    if (!focusForm) return
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    onFocusConsumed?.()
-  }, [focusForm, onFocusConsumed])
+    if (!openCreate) return
+    setCreateOpen(true)
+    onCreateConsumed?.()
+  }, [openCreate, onCreateConsumed])
 
   async function confirmDelete(itemId: string) {
     try {
@@ -999,37 +980,33 @@ function NewsPanel({
 
   return (
     <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-pine-900">Новости</h1>
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+        >
+          + Создать новость
+        </button>
+      </div>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       {items.length === 0 && (
-        <div className="rounded-2xl border border-stone-200 bg-white p-4">
-          <h3 className="text-base font-semibold text-pine-900">Пока новостей нет</h3>
-          <p className="mt-2 text-sm text-stone-600">
-            Новости — односторонние объявления УК: жители читают без переписки и флуда в общих чатах.
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <p className="text-sm text-stone-600">
+            Пока новостей нет. Создайте первую — жители увидят её во вкладке «Новости».
           </p>
-          <button
-            type="button"
-            className="mt-3 rounded-xl bg-pine-700 px-4 py-2 text-sm font-medium text-white"
-            onClick={() => formRef.current?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            Создать первую новость
-          </button>
-        </div>
+        </section>
       )}
-      <div ref={formRef} className="rounded-3xl bg-white p-4 shadow-sm">
-        <UkPublishNewsForm settlementId={settlementId} onNotice={onNotice} onSuccess={() => void load()} />
-      </div>
       <div className="space-y-3">
         {items.map((item) => {
           const parsed = parseNewsBody(item.content)
           return (
             <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'bg-pine-50' : 'bg-white'}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <NewsBadgeTag kind={parsed.kind} />
-                  {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
-                </div>
-                <h3 className="w-full font-semibold text-pine-900">{item.title}</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
               </div>
+              <h3 className="mt-1 font-semibold text-pine-900">{item.title}</h3>
               <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
               <p className="mt-2 whitespace-pre-wrap text-stone-700">{parsed.text}</p>
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -1059,6 +1036,18 @@ function NewsPanel({
           )
         })}
       </div>
+      {createOpen && (
+        <Modal title="Создать новость" onClose={() => setCreateOpen(false)}>
+          <UkPublishNewsForm
+            settlementId={settlementId}
+            onNotice={onNotice}
+            onSuccess={() => {
+              setCreateOpen(false)
+              void load()
+            }}
+          />
+        </Modal>
+      )}
       {editing && (
         <EditNewsModal
           item={editing}
@@ -1085,7 +1074,6 @@ function EditNewsModal({
   const initial = parseNewsBody(item.content)
   const [title, setTitle] = useState(item.title)
   const [content, setContent] = useState(initial.text)
-  const [badgeKind, setBadgeKind] = useState<NewsBadgeKind>(initial.kind ?? 'announcement')
   const [pinned, setPinned] = useState(item.is_pinned)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1101,7 +1089,7 @@ function EditNewsModal({
     const cleanContent = sanitizePlainText(content)
     setBusy(true)
     try {
-      await updateNews(item.id, cleanTitle, encodeNewsBody(badgeKind, cleanContent), pinned)
+      await updateNews(item.id, cleanTitle, encodeNewsBody(cleanContent), pinned)
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить')
@@ -1112,29 +1100,7 @@ function EditNewsModal({
 
   return (
     <Modal title="Редактировать новость" onClose={onClose}>
-      <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
-          <div className="flex flex-wrap gap-2">
-            {NEWS_BADGE_OPTIONS.map((option) => (
-              <label
-                key={option.id}
-                className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${
-                  badgeKind === option.id ? 'border-pine-600 bg-pine-50' : 'border-stone-200'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="edit-news-badge"
-                  className="sr-only"
-                  checked={badgeKind === option.id}
-                  onChange={() => setBadgeKind(option.id)}
-                />
-                {option.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      <form className="space-y-3" onSubmit={(event) => void onSubmit(event)} noValidate>
         <label className="block text-sm font-medium">
           <span className="flex items-baseline justify-between gap-2">
             Заголовок *
@@ -1144,24 +1110,20 @@ function EditNewsModal({
             className={inputClass}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            required
-            minLength={5}
-            maxLength={100}
-            placeholder="Например: Отключение воды 28 декабря"
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          <span className="flex items-baseline justify-between gap-2">
-            Описание *
-            <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
-          </span>
-          <textarea
-            className={`${inputClass} min-h-28`}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            required
-            minLength={10}
-            maxLength={600}
+          maxLength={100}
+          placeholder="Например: Отключение воды 28 декабря"
+        />
+      </label>
+      <label className="block text-sm font-medium">
+        <span className="flex items-baseline justify-between gap-2">
+          Описание *
+          <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
+        </span>
+        <textarea
+          className={`${inputClass} min-h-28`}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+          maxLength={600}
             placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
           />
         </label>
@@ -1195,7 +1157,8 @@ function TicketsPanel({
   const [filter, setFilter] = useState<'all' | TicketStatus>('new')
   const [heldIds, setHeldIds] = useState<Set<string>>(() => new Set())
   const [statusHints, setStatusHints] = useState<Record<string, string>>({})
-  const [closing, setClosing] = useState<Ticket | null>(null)
+  const [closing, setClosing] = useState<{ ticket: Ticket; replyDraft: string } | null>(null)
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
 
   async function load() {
@@ -1322,6 +1285,20 @@ function TicketsPanel({
                 {ticket.rating_comment ? ` — ${ticket.rating_comment}` : ''}
               </p>
             )}
+            {(ticket.status === 'new' || ticket.status === 'in_progress') && (
+              <label className="mt-3 block text-sm font-medium text-stone-700">
+                Ответ жителю (необязательно)
+                <input
+                  className={`${inputClass} mt-1`}
+                  value={replyDrafts[ticket.id] ?? ''}
+                  onChange={(event) =>
+                    setReplyDrafts((prev) => ({ ...prev, [ticket.id]: event.target.value }))
+                  }
+                  maxLength={1000}
+                  placeholder="Например: Мастер выехал, проблема решена"
+                />
+              </label>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               {ticket.status === 'new' && (
                 <button
@@ -1336,7 +1313,9 @@ function TicketsPanel({
                 <button
                   type="button"
                   className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  onClick={() => setClosing(ticket)}
+                  onClick={() =>
+                    setClosing({ ticket, replyDraft: replyDrafts[ticket.id] ?? '' })
+                  }
                 >
                   Выполнена
                 </button>
@@ -1347,13 +1326,19 @@ function TicketsPanel({
       })}
       {closing && (
         <CloseTicketModal
-          ticket={closing}
+          ticket={closing.ticket}
+          initialReply={closing.replyDraft}
           onClose={() => setClosing(null)}
           onSaved={async (saved) => {
             setClosing(null)
             patchTicketLocal(saved.id, saved)
             setHeldIds((prev) => new Set(prev).add(saved.id))
             setStatusHints((prev) => ({ ...prev, [saved.id]: '✓ Статус изменён на «Выполнена»' }))
+            setReplyDrafts((prev) => {
+              const next = { ...prev }
+              delete next[saved.id]
+              return next
+            })
           }}
         />
       )}
@@ -1363,14 +1348,16 @@ function TicketsPanel({
 
 function CloseTicketModal({
   ticket,
+  initialReply,
   onClose,
   onSaved,
 }: {
   ticket: Ticket
+  initialReply?: string
   onClose: () => void
   onSaved: (saved: Ticket) => Promise<void>
 }) {
-  const [comment, setComment] = useState(ticket.uk_comment ?? '')
+  const [comment, setComment] = useState((initialReply?.trim() || ticket.uk_comment) ?? '')
   const [photo, setPhoto] = useState<string | null>(ticket.uk_photo_base64_or_url)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1403,13 +1390,13 @@ function CloseTicketModal({
     <Modal title="Закрыть обращение" onClose={onClose}>
       <div className="space-y-3">
         <label className="block text-sm font-medium">
-          Комментарий УК
+          Ответ жителю (необязательно)
           <textarea
             className={`${inputClass} min-h-24`}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             maxLength={1000}
-            placeholder="Например: Мастер выехал, починим до 15:00"
+            placeholder="Например: Мастер выехал, проблема решена"
           />
         </label>
         <PhotoField label="Фотоотчёт (необязательно)" value={photo} onChange={setPhoto} />
