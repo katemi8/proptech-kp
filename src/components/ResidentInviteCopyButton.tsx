@@ -1,23 +1,20 @@
 import { Copy } from 'lucide-react'
-import { buildResidentChatInviteText, markInviteCopied } from '../utils/ukOnboarding'
+import { buildResidentChatInviteText } from '../utils/ukOnboarding'
 
 type ResidentInviteCopyButtonProps = {
   settlementId: string
-  settlementName: string
   onCopied?: () => void
   className?: string
 }
 
 export function ResidentInviteCopyButton({
   settlementId,
-  settlementName,
   onCopied,
   className = '',
 }: ResidentInviteCopyButtonProps) {
   async function copyInvite() {
-    const text = buildResidentChatInviteText(settlementName, settlementId)
+    const text = buildResidentChatInviteText(settlementId)
     await navigator.clipboard.writeText(text)
-    markInviteCopied(settlementId)
     onCopied?.()
   }
 

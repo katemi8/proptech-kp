@@ -1,18 +1,16 @@
 import { Copy } from 'lucide-react'
-import { buildResidentChatInviteText, markInviteCopied } from '../utils/ukOnboarding'
+import { buildResidentChatInviteText } from '../utils/ukOnboarding'
 
 type ResidentInviteCardProps = {
   settlementId: string
-  settlementName: string
   onCopied?: () => void
 }
 
-export function ResidentInviteCard({ settlementId, settlementName, onCopied }: ResidentInviteCardProps) {
-  const text = buildResidentChatInviteText(settlementName, settlementId)
+export function ResidentInviteCard({ settlementId, onCopied }: ResidentInviteCardProps) {
+  const text = buildResidentChatInviteText(settlementId)
 
   async function copyInvite() {
     await navigator.clipboard.writeText(text)
-    markInviteCopied(settlementId)
     onCopied?.()
   }
 
@@ -20,7 +18,7 @@ export function ResidentInviteCard({ settlementId, settlementName, onCopied }: R
     <div className="rounded-2xl border border-pine-100 bg-pine-50/60 p-4">
       <h3 className="text-base font-semibold text-pine-900">Приглашение в общий чат</h3>
       <p className="mt-1 text-sm text-stone-600">
-        Готовый текст для WhatsApp или Telegram — с названием сообщества и ссылкой на сервис (без паролей и кодов).
+        Готовый текст для WhatsApp или Telegram — со ссылкой на сервис «Место» (без паролей и кодов).
       </p>
       <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-white p-3 text-xs text-stone-700">{text}</pre>
       <button
