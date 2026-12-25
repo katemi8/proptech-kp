@@ -15,7 +15,6 @@ import { TicketUkAttachmentPreview, UkTicketAttachmentField } from '../component
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
 import {
-  createSettlement,
   deleteNews,
   deleteWhitelistResident,
   updateNews,
@@ -42,6 +41,7 @@ import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { CabinetHeader, CabinetMain, CabinetShell } from '../components/CabinetShell'
 import { MobileBottomNav } from '../components/MobileBottomNav'
 import { UkManageSettlementsModal } from '../components/UkManageSettlementsModal'
+import { UkSettlementFormModal } from '../components/UkSettlementFormModal'
 import { UkWorkspaceSwitcher } from '../components/UkWorkspaceSwitcher'
 import { PageLoader } from '../components/PageLoader'
 import { SuccessNotice } from '../components/SuccessNotice'
@@ -127,6 +127,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editSettlement, setEditSettlement] = useState<{
+    settlement_id: string
+    settlement_name: string
+    uk_contacts: string
+  } | null>(null)
   const [manageOpen, setManageOpen] = useState(false)
   const [newsCreateBoot, setNewsCreateBoot] = useState(false)
   const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
@@ -352,11 +357,27 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       )}
 
       {createOpen && (
-        <CreateSettlementModal
+        <UkSettlementFormModal
+          mode="create"
           onClose={() => setCreateOpen(false)}
-          onCreated={async (id) => {
+          onSaved={async (id) => {
             setCreateOpen(false)
             setNotice('Сообщество создано')
+            await reloadSettlements(id)
+          }}
+        />
+      )}
+
+      {editSettlement && (
+        <UkSettlementFormModal
+          mode="edit"
+          settlementId={editSettlement.settlement_id}
+          initialName={editSettlement.settlement_name}
+          initialContacts={editSettlement.uk_contacts}
+          onClose={() => setEditSettlement(null)}
+          onSaved={async (id) => {
+            setEditSettlement(null)
+            setNotice('Изменения сохранены')
             await reloadSettlements(id)
           }}
         />
@@ -369,74 +390,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
           onClose={() => setManageOpen(false)}
           onNotice={setNotice}
           onChanged={handleSettlementsChanged}
+          onEdit={(row) => {
+            setManageOpen(false)
+            setEditSettlement(row)
+          }}
         />
       )}
     </CabinetShell>
-  )
-}
-
-function CreateSettlementModal({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void
-  onCreated: (id: string) => Promise<void>
-}) {
-  const [name, setName] = useState('')
-  const [contacts, setContacts] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    const cleanName = sanitizePlainText(name)
-    const cleanContacts = sanitizePlainText(contacts)
-    if (!cleanName || !cleanContacts) {
-      setError('Укажите название и контакты УК')
-      return
-    }
-    setBusy(true)
-    try {
-      const created = await createSettlement(cleanName, cleanContacts)
-      await onCreated(created.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось создать сообщество')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal title="Новое сообщество" onClose={onClose}>
-      <form className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
-        <label className="block text-sm font-medium">
-          Название сообщества *
-          <input
-            className={inputClass}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            maxLength={100}
-            placeholder="Например: Сосновый берег"
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          Контакты УК для жителей *
-          <input
-            className={inputClass}
-            value={contacts}
-            onChange={(event) => setContacts(event.target.value)}
-            required
-            maxLength={100}
-            placeholder="Например: +7 (495) 000-00-00"
-          />
-        </label>
-        {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60">
-          {busy ? 'Сохранение...' : 'Создать'}
-        </button>
-      </form>
-    </Modal>
   )
 }
 
