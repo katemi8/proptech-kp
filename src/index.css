@@ -43,10 +43,11 @@ body,
 body {
   margin: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   font-family: var(--font-sans);
   background: var(--color-sand-50);
   color: #1c1917;
+  touch-action: manipulation;
 }
 
 button,
@@ -54,4 +55,44 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+/* iOS Safari: не зумить при фокусе в поле */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+  textarea,
+  select {
+    min-height: 42px;
+  }
+}
+
+.mobile-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mobile-tab {
+  min-height: 42px;
+  min-width: min(100%, 8.5rem);
+  flex: 1 1 auto;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+@media (min-width: 640px) {
+  .mobile-tab {
+    font-size: 0.875rem;
+    min-width: 0;
+    flex: 1 1 0%;
+  }
 }

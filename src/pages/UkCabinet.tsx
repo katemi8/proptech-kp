@@ -208,14 +208,28 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   return (
     <CabinetShell bottomPad={Boolean(selected) && !isLgUp}>
       <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-0">
-        <div className="mx-auto flex w-full max-w-lg flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4 lg:max-w-6xl lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-2 text-base font-semibold text-pine-900 sm:text-lg">
-            <Building2 className="h-5 w-5 shrink-0" aria-hidden />
-            Кабинет УК
+        <div className="mx-auto box-border w-full max-w-lg px-3 py-3 sm:px-4 sm:py-4 lg:max-w-6xl">
+          <div className="flex min-w-0 items-start justify-between gap-2 lg:hidden">
+            <div className="flex min-w-0 items-center gap-2 text-base font-semibold text-pine-900">
+              <Building2 className="h-5 w-5 shrink-0" aria-hidden />
+              Кабинет УК
+            </div>
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-base sm:text-sm"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+              Выйти
+            </button>
           </div>
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="mt-3 flex min-w-0 flex-col gap-2 lg:mt-0 lg:flex-row lg:items-center lg:justify-between">
+            <div className="hidden min-w-0 items-center gap-2 text-lg font-semibold text-pine-900 lg:flex">
+              <Building2 className="h-5 w-5 shrink-0" aria-hidden />
+              Кабинет УК
+            </div>
             <select
-              className="rounded-xl border border-stone-300 bg-white px-3 py-2"
+              className="w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base lg:max-w-xs sm:text-sm"
               value={selectedId ?? ''}
               onChange={(event) => {
                 setSelectedId(event.target.value)
@@ -229,31 +243,35 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              Добавить сообщество
-            </button>
-            <button
-              type="button"
-              disabled={!selected}
-              onClick={() => void copyChatText()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:opacity-50"
-            >
-              <Copy className="h-4 w-4" aria-hidden />
-              Скопировать текст для чата
-            </button>
-            <button
-              type="button"
-              onClick={() => void onLogout()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
-            >
-              <LogOut className="h-4 w-4" aria-hidden />
-              Выйти
-            </button>
+            <div className="flex flex-wrap gap-2 lg:shrink-0">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2.5 text-base font-medium text-white sm:flex-none sm:text-sm"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="sm:hidden">Добавить</span>
+                <span className="hidden sm:inline">Добавить сообщество</span>
+              </button>
+              <button
+                type="button"
+                disabled={!selected}
+                onClick={() => void copyChatText()}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2.5 text-base disabled:opacity-50 sm:flex-none sm:text-sm"
+              >
+                <Copy className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="sm:hidden">Для чата</span>
+                <span className="hidden sm:inline">Скопировать текст для чата</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void onLogout()}
+                className="hidden min-h-[42px] items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2.5 text-sm lg:inline-flex"
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+                Выйти
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -627,7 +645,7 @@ function PassesPanel({
               onSubTabChange(id)
               setQuery('')
             }}
-            className={`rounded-xl px-3 py-2 text-sm ${subTab === id ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+            className={`mobile-tab ${subTab === id ? 'bg-pine-700 text-white' : 'bg-pine-50 text-stone-800'}`}
           >
             {label}
           </button>
@@ -639,7 +657,7 @@ function PassesPanel({
         <div className="space-y-3">
           {filteredPasses.length === 0 && <p className="text-stone-500">Пропусков не найдено.</p>}
           {filteredPasses.map((pass) => (
-            <article key={pass.id} className="rounded-2xl border border-stone-200 bg-white p-4">
+            <article key={pass.id} className="min-w-0 break-words rounded-2xl border border-stone-200 bg-white p-4">
               <p className="text-lg font-semibold text-pine-900">
                 {pass.is_taxi_or_courier ? 'Такси/Курьер' : formatPlateDisplay(pass.plate_number)}
               </p>
@@ -647,7 +665,7 @@ function PassesPanel({
                 {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок {formatUnitLabel(pass.unit)}
               </p>
               <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
-              {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
+              {pass.comment && <p className="mt-1 break-words text-sm text-stone-600">{pass.comment}</p>}
             </article>
           ))}
         </div>
@@ -673,9 +691,13 @@ function PassesPanel({
               )}
               {filteredVehicles.map((vehicle) => (
                 <tr key={vehicle.id} className="border-t border-stone-100">
-                  <td className="px-4 py-3 font-medium">{formatPlateDisplay(vehicle.plate_number)}</td>
-                  <td className="px-4 py-3">{formatUnitLabel(vehicle.unit)}</td>
-                  <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-medium sm:px-4">
+                    {formatPlateDisplay(vehicle.plate_number)}
+                  </td>
+                  <td className="max-w-[5rem] break-words px-3 py-3 sm:px-4">{formatUnitLabel(vehicle.unit)}</td>
+                  <td className="min-w-[6rem] max-w-[12rem] break-words px-3 py-3 sm:px-4">
+                    {vehicle.model_comment || '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -701,7 +723,7 @@ function PassesSearchField({
       <div className="relative mt-1">
         <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
         <input
-          className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
+          className="w-full min-w-0 rounded-xl border border-stone-300 py-2.5 pl-9 pr-3 text-base sm:text-sm"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           maxLength={100}
@@ -756,16 +778,16 @@ function ResidentsPanel({
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-pine-700 px-3 py-2.5 text-base font-medium text-white sm:text-sm"
           >
             + Добавить жителя
           </button>
           <button
             type="button"
             onClick={() => setImportOpen(true)}
-            className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium"
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base font-medium sm:text-sm"
           >
-            Массовый импорт (Excel / CSV)
+            Импорт Excel / CSV
           </button>
         </div>
       </div>
@@ -776,7 +798,7 @@ function ResidentsPanel({
         <div className="relative mt-1">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
           <input
-            className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
+            className="w-full min-w-0 rounded-xl border border-stone-300 py-2.5 pl-9 pr-3 text-base sm:text-sm"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             maxLength={100}
@@ -798,9 +820,9 @@ function ResidentsPanel({
           <tbody>
             {filteredRows.map((row) => (
               <tr key={row.id} className="border-t border-stone-100">
-                <td className="px-4 py-3">{formatUnitLabel(row.unit)}</td>
-                <td className="px-4 py-3">{formatPhoneDisplay(row.phone)}</td>
-                <td className="px-4 py-3">{row.full_name || '—'}</td>
+                <td className="max-w-[5rem] break-words px-3 py-3 sm:px-4">{formatUnitLabel(row.unit)}</td>
+                <td className="whitespace-nowrap px-3 py-3 sm:px-4">{formatPhoneDisplay(row.phone)}</td>
+                <td className="min-w-[6rem] max-w-[10rem] break-words px-3 py-3 sm:px-4">{row.full_name || '—'}</td>
                 <td className="px-4 py-3">
                   <StatusBadge tone={row.is_activated ? 'green' : 'amber'}>
                     {row.is_activated ? 'Активирован' : 'Не заходил'}
@@ -1264,7 +1286,7 @@ function TicketsPanel({
             key={id}
             type="button"
             onClick={() => selectFilter(id)}
-            className={`rounded-xl px-3 py-2 text-sm ${filter === id ? 'bg-pine-700 text-white' : 'bg-white'}`}
+            className={`mobile-tab ${filter === id ? 'bg-pine-700 text-white' : 'bg-white text-stone-800'}`}
           >
             {label} ({counts[id]})
           </button>
@@ -1275,7 +1297,7 @@ function TicketsPanel({
         const badge = ticketStatusLabel(ticket.status)
         const residentName = residentNames[ticket.resident_phone]
         return (
-          <article key={ticket.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
+          <article key={ticket.id} className="relative min-w-0 break-words rounded-2xl bg-white p-4 shadow-sm">
             <div className="absolute right-4 top-4 flex items-center gap-1.5">
               {ticket.status === 'in_progress' && (
                 <User className="h-4 w-4 text-amber-700" aria-label="В работе у диспетчера" />
@@ -1288,7 +1310,7 @@ function TicketsPanel({
                 {residentName || 'Житель'}
                 {ticket.unit ? ` · участок ${formatUnitLabel(ticket.unit)}` : ''}
               </p>
-              <p className="mt-2 text-stone-700">{ticket.description}</p>
+              <p className="mt-2 break-words text-stone-700">{ticket.description}</p>
             </div>
             {statusHints[ticket.id] && (
               <p className="mt-2 text-sm font-medium text-emerald-700">{statusHints[ticket.id]}</p>

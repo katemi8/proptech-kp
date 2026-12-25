@@ -26,7 +26,7 @@ function ConsentRow({
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer gap-3 rounded-2xl border border-stone-200 bg-stone-50/80 px-3 py-3 has-[:checked]:border-pine-300 has-[:checked]:bg-pine-50/50"
+      className="flex min-h-[44px] cursor-pointer gap-3 rounded-2xl border border-stone-200 bg-stone-50/80 px-3 py-3.5 has-[:checked]:border-pine-300 has-[:checked]:bg-pine-50/50"
     >
       <input
         id={id}
@@ -34,7 +34,7 @@ function ConsentRow({
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 size-[1.125rem] shrink-0 accent-pine-700"
+        className="mt-0.5 size-5 shrink-0 accent-pine-700"
       />
       <span className="min-w-0 text-sm leading-snug text-stone-700">{children}</span>
     </label>

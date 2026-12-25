@@ -246,7 +246,7 @@ function HomeTab({
         </div>
         {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
         {homePasses.map((pass) => (
-          <article key={pass.id} className="rounded-2xl bg-white p-4 shadow-sm">
+          <article key={pass.id} className="min-w-0 break-words rounded-2xl bg-white p-4 shadow-sm">
             <p className="break-words text-base font-semibold sm:text-lg">
               {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
             </p>
@@ -303,22 +303,18 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-pine-900">Пропуска</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <div className="flex gap-2">
+      <div className="mobile-tab-row">
         <button
           type="button"
           onClick={() => setSubTab('guest')}
-          className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium ${
-            subTab === 'guest' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
-          }`}
+          className={`mobile-tab ${subTab === 'guest' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'}`}
         >
           Разовые и временные
         </button>
         <button
           type="button"
           onClick={() => setSubTab('permanent')}
-          className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium ${
-            subTab === 'permanent' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
-          }`}
+          className={`mobile-tab ${subTab === 'permanent' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'}`}
         >
           Постоянные авто
         </button>
@@ -344,7 +340,7 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
             return (
               <article
                 key={pass.id}
-                className={`relative rounded-2xl bg-white p-4 shadow-sm ${isPast ? 'opacity-70' : ''}`}
+                className={`relative min-w-0 break-words rounded-2xl bg-white p-4 shadow-sm ${isPast ? 'opacity-70' : ''}`}
               >
                 {canManage && (
                   <div className="absolute right-3 top-3">
@@ -371,7 +367,7 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
                   </div>
                 )}
                 <div className={canManage ? 'pr-10' : undefined}>
-                  <p className="text-lg font-semibold">
+                  <p className="break-words text-lg font-semibold">
                     {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
                   </p>
                   <p className="text-stone-600">{formatPassSchedule(pass)}</p>
@@ -727,7 +723,7 @@ function TicketsTab({ membership }: { membership: Membership }) {
               </div>
             </div>
             <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
-            <p className="mt-2 text-stone-700">{ticket.description}</p>
+            <p className="mt-2 break-words text-stone-700">{ticket.description}</p>
             {ticket.photo_base64_or_url && (
               <img src={ticket.photo_base64_or_url} alt="Фото обращения" className="mt-3 max-h-48 rounded-xl object-cover" />
             )}

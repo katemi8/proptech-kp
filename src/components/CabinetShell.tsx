@@ -43,6 +43,6 @@ export function CabinetHeader({
 
 export function CabinetMain({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-lg min-w-0 px-3 py-4 sm:px-4 sm:py-5">{children}</main>
+    <main className="mx-auto box-border w-full min-w-0 max-w-lg px-3 py-4 sm:px-4 sm:py-6 lg:max-w-6xl">{children}</main>
   )
 }

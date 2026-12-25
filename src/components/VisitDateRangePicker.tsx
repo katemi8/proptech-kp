@@ -107,17 +107,27 @@ export function VisitDateRangePicker({
         </button>
       </label>
       {open && (
-        <div className="mt-2 w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-stone-200 bg-white p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <button type="button" className="rounded-lg px-2 py-1 text-sm hover:bg-stone-100" onClick={() => shiftMonth(-1)}>
+        <div className="mt-2 w-full min-w-0 max-w-full overflow-x-clip rounded-xl border border-stone-200 bg-white p-2 sm:p-3">
+          <div className="mb-2 flex min-w-0 items-center justify-between gap-1">
+            <button
+              type="button"
+              className="inline-flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-lg text-base hover:bg-stone-100 sm:text-sm"
+              onClick={() => shiftMonth(-1)}
+            >
               ←
             </button>
-            <span className="text-sm font-medium capitalize">{monthLabel}</span>
-            <button type="button" className="rounded-lg px-2 py-1 text-sm hover:bg-stone-100" onClick={() => shiftMonth(1)}>
+            <span className="min-w-0 flex-1 truncate text-center text-xs font-medium capitalize sm:text-sm">
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              className="inline-flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-lg text-base hover:bg-stone-100 sm:text-sm"
+              onClick={() => shiftMonth(1)}
+            >
               →
             </button>
           </div>
-          <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-stone-500">
+          <div className="grid grid-cols-7 gap-px text-center text-[10px] text-stone-500 sm:gap-0.5 sm:text-xs">
             {WEEKDAYS.map((d) => (
               <span key={d} className="py-1">
                 {d}
@@ -126,7 +136,7 @@ export function VisitDateRangePicker({
           </div>
           <div className="mt-1 space-y-0.5">
             {matrix.map((week, wi) => (
-              <div key={wi} className="grid grid-cols-7 gap-0.5">
+              <div key={wi} className="grid grid-cols-7 gap-px sm:gap-0.5">
                 {week.map((iso, di) => {
                   if (!iso) return <span key={di} />
                   const disabled = iso < minDate
@@ -138,7 +148,7 @@ export function VisitDateRangePicker({
                       type="button"
                       disabled={disabled}
                       onClick={() => pickDay(iso)}
-                      className={`min-h-8 rounded-lg text-sm ${
+                      className={`min-h-9 rounded-md px-0 text-xs sm:min-h-8 sm:rounded-lg sm:text-sm ${
                         disabled ? 'text-stone-300' : selected ? 'bg-pine-700 text-white' : 'hover:bg-pine-50'
                       } ${isEdge && selected ? 'font-semibold ring-1 ring-pine-900' : ''}`}
                     >

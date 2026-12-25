@@ -278,8 +278,8 @@ export function AuthPage() {
   }
 
   return (
-    <div className="min-h-svh bg-[radial-gradient(circle_at_top,_#e3eee7,_#f7f4ee_55%)]">
-      <div className="mx-auto grid min-h-svh max-w-6xl lg:grid-cols-[1.05fr_0.95fr]">
+    <div className="box-border min-h-svh w-full max-w-full overflow-x-clip bg-[radial-gradient(circle_at_top,_#e3eee7,_#f7f4ee_55%)]">
+      <div className="mx-auto grid min-h-svh w-full max-w-6xl lg:grid-cols-[1.05fr_0.95fr]">
         <aside className="hidden flex-col justify-between bg-pine-800 px-10 py-12 text-pine-50 lg:flex">
           <div>
             <h1 className="mt-10 max-w-md text-4xl font-semibold leading-tight">
@@ -291,8 +291,8 @@ export function AuthPage() {
           </div>
         </aside>
 
-        <main className="flex items-start justify-center px-4 py-6 sm:px-8 lg:items-center">
-          <div className="w-full max-w-md space-y-4">
+        <main className="box-border flex min-w-0 items-start justify-center px-3 py-4 sm:px-6 sm:py-6 lg:items-center lg:px-8">
+          <div className="w-full min-w-0 max-w-md space-y-4">
             <header className="lg:hidden">
               <p className="flex items-center gap-2 text-sm font-semibold text-pine-800">
                 <Trees className="h-5 w-5" aria-hidden />
@@ -334,7 +334,7 @@ export function AuthPage() {
               </button>
             </div>
 
-            <section className="rounded-3xl border border-pine-100 bg-white p-5 shadow-sm sm:p-6">
+            <section className="min-w-0 rounded-3xl border border-pine-100 bg-white p-4 shadow-sm sm:p-6">
               {tab === 'resident' && (
                 <div className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Житель</h2>
@@ -410,14 +410,14 @@ export function AuthPage() {
                     </form>
                   ) : (
                     <>
-                      <div className="grid grid-cols-2 rounded-xl bg-stone-100 p-1">
+                      <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
                         <button
                           type="button"
                           onClick={() => {
                             setResidentSubTab('login')
                             setError('')
                           }}
-                          className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                          className={`min-h-[42px] rounded-lg px-2 py-2 text-base font-medium sm:px-3 sm:text-sm ${
                             residentSubTab === 'login' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
                           }`}
                         >
@@ -429,7 +429,7 @@ export function AuthPage() {
                             setResidentSubTab('register')
                             setError('')
                           }}
-                          className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                          className={`min-h-[42px] rounded-lg px-2 py-2 text-base font-medium sm:px-3 sm:text-sm ${
                             residentSubTab === 'register' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
                           }`}
                         >

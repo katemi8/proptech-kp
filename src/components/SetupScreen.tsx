@@ -2,7 +2,7 @@ import { Database, KeyRound } from 'lucide-react'
 
 export function SetupScreen() {
   return (
-    <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center px-4 py-10">
+    <main className="mx-auto box-border flex min-h-svh w-full max-w-xl flex-col justify-center overflow-x-clip px-3 py-8 sm:px-4 sm:py-10">
       <section className="rounded-3xl border border-pine-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-pine-100 text-pine-700">
           <Database className="h-6 w-6" aria-hidden />
