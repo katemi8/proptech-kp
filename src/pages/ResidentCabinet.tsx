@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Home, List, LogOut, Megaphone, Plus, Ticket, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Home, List, LogOut, Megaphone, Phone, Plus, Ticket, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { loadResidentMembershipsAfterAuth, type ResidentMembership } from '../lib/authApi'
@@ -52,6 +52,66 @@ import {
 } from '../utils/settlementStorage'
 
 type Membership = ResidentMembership
+
+const RESIDENT_NAV_ITEMS = [
+  { id: 'home', label: 'Главная', icon: Home },
+  { id: 'passes', label: 'Пропуска', icon: List },
+  { id: 'news', label: 'Новости', icon: Megaphone },
+  { id: 'tickets', label: 'Обращения', icon: Ticket },
+] as const
+
+function ResidentDesktopNav({
+  activeId,
+  onSelect,
+  newsBadge,
+  ticketsBadge,
+}: {
+  activeId: string
+  onSelect: (id: string) => void
+  newsBadge: boolean
+  ticketsBadge: boolean
+}) {
+  return (
+    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Разделы">
+      {RESIDENT_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        const active = activeId === id
+        const badge = (id === 'news' && newsBadge) || (id === 'tickets' && ticketsBadge)
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSelect(id)}
+            aria-current={active ? 'page' : undefined}
+            className={`relative inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+              active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            {label}
+            {badge && !active && (
+              <span
+                className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
+                aria-hidden
+              />
+            )}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+function SectionPageHeader({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <h1 className="text-xl font-semibold text-pine-900">{title}</h1>
+      <div className="w-full md:w-auto md:shrink-0">{children}</div>
+    </div>
+  )
+}
+
+const passDeleteButtonClass =
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2.5 -mr-2 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-700 active:bg-red-100'
 
 export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [rows, setRows] = useState<Membership[]>([])
@@ -130,11 +190,21 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       <CabinetHeader
         title={selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
         subtitle={selected ? `Участок ${formatUnitLabel(selected.unit)}` : undefined}
+        center={
+          selected && !loading ? (
+            <ResidentDesktopNav
+              activeId={tab}
+              onSelect={(id) => goTab(id as ResidentTab)}
+              newsBadge={newsTabDot && tab !== 'news'}
+              ticketsBadge={ticketsTabDot && tab !== 'tickets'}
+            />
+          ) : undefined
+        }
         actions={
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-300 px-2.5 py-2 text-sm"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm"
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden />
             Выйти
@@ -168,13 +238,14 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
 
       {selected && !loading && (
         <MobileBottomNav
+          className="md:hidden"
           activeId={tab}
           onSelect={(id) => goTab(id as ResidentTab)}
           items={[
             { id: 'home', label: 'Главная', icon: Home },
             { id: 'passes', label: 'Пропуска', icon: List },
             { id: 'news', label: 'Новости', icon: Megaphone, badge: newsTabDot && tab !== 'news' },
-            { id: 'tickets', label: 'Заявки', icon: Ticket, badge: ticketsTabDot && tab !== 'tickets' },
+            { id: 'tickets', label: 'Обращения', icon: Ticket, badge: ticketsTabDot && tab !== 'tickets' },
           ]}
         />
       )}
@@ -299,9 +370,24 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [membership.settlement_id, membership.phone])
 
+  const createPassButtonClass =
+    'inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl bg-pine-700 px-4 text-base font-medium text-white md:w-auto md:px-5'
+
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold text-pine-900">Пропуска</h1>
+      <SectionPageHeader title="Пропуска">
+        {subTab === 'guest' ? (
+          <button type="button" onClick={() => setPassOpen(true)} className={createPassButtonClass}>
+            <Plus className="h-5 w-5 shrink-0" aria-hidden />
+            Оформить пропуск
+          </button>
+        ) : (
+          <button type="button" onClick={() => setVehicleOpen(true)} className={createPassButtonClass}>
+            <Plus className="h-5 w-5 shrink-0" aria-hidden />
+            Добавить авто
+          </button>
+        )}
+      </SectionPageHeader>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <div className="mobile-tab-row">
         <button
@@ -322,14 +408,6 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
 
       {subTab === 'guest' && (
         <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => setPassOpen(true)}
-            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pine-700 text-lg font-medium text-white"
-          >
-            <Plus className="h-5 w-5" aria-hidden />
-            Оформить пропуск
-          </button>
           {passNotice && (
             <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">{passNotice}</p>
           )}
@@ -357,7 +435,7 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
                     ) : (
                       <button
                         type="button"
-                        className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                        className={passDeleteButtonClass}
                         aria-label="Удалить пропуск"
                         onClick={() => setConfirmDeletePassId(pass.id)}
                       >
@@ -382,13 +460,6 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
 
       {subTab === 'permanent' && (
         <div className="space-y-3">
-          <button
-            type="button"
-            className="w-full rounded-xl border border-pine-200 bg-white px-4 py-2.5 text-sm font-medium text-pine-800"
-            onClick={() => setVehicleOpen(true)}
-          >
-            + Добавить постоянное авто
-          </button>
           {vehicleNotice && (
             <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{vehicleNotice}</p>
           )}
@@ -412,7 +483,7 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
               ) : (
                 <button
                   type="button"
-                  className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                  className={passDeleteButtonClass}
                   aria-label="Удалить автомобиль"
                   onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
                 >
@@ -689,21 +760,26 @@ function TicketsTab({ membership }: { membership: Membership }) {
 
   return (
     <section className="space-y-4">
+      <SectionPageHeader title="Обращения">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex min-h-[42px] w-full items-center justify-center rounded-2xl bg-pine-700 px-4 text-base font-medium text-white md:w-auto md:px-5"
+        >
+          Сообщить о проблеме
+        </button>
+      </SectionPageHeader>
       <a
         href={`tel:${EMERGENCY_DISPATCH_TEL}`}
-        className="block rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-red-900"
+        className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-red-900 transition-colors hover:bg-red-100 active:bg-red-200"
       >
-        <p className="text-lg font-semibold">Аварийный звонок диспетчеру</p>
-        <p className="mt-1 text-sm text-red-800">Для срочных ЧП: прорыв воды, свет, шлагбаум</p>
-        <p className="mt-2 text-base font-medium">{EMERGENCY_DISPATCH_DISPLAY}</p>
+        <div className="min-w-0">
+          <p className="text-lg font-semibold">Аварийный звонок диспетчеру</p>
+          <p className="mt-1 text-sm text-red-800">Для срочных ЧП: прорыв воды, свет, шлагбаум</p>
+          <p className="mt-2 text-base font-medium">{EMERGENCY_DISPATCH_DISPLAY}</p>
+        </div>
+        <Phone className="h-6 w-6 shrink-0 text-red-800" aria-hidden />
       </a>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex min-h-14 w-full items-center justify-center rounded-2xl bg-pine-700 text-lg font-medium text-white"
-      >
-        Сообщить о проблеме
-      </button>
       {createdNotice && (
         <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">
           Обращение отправлено
@@ -714,24 +790,30 @@ function TicketsTab({ membership }: { membership: Membership }) {
         const badge = ticketStatusLabel(ticket.status)
         const showUpdated = wasTicketUpdatedByUk(ticket, ticketsSeenAt)
         return (
-          <article key={ticket.id} className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="font-semibold text-pine-900">Обращение</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {showUpdated && <StatusBadge tone="amber">Обновлён статус</StatusBadge>}
-                <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
-              </div>
+          <article key={ticket.id} className="relative min-w-0 break-words rounded-2xl bg-white p-4 pt-5 shadow-sm">
+            <div className="absolute right-3 top-3 flex max-w-[55%] flex-col items-end gap-1">
+              {showUpdated && <StatusBadge tone="amber">Обновлён статус</StatusBadge>}
+              <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
             </div>
+            <p className="pr-28 font-semibold text-pine-900">Обращение</p>
             <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
             <p className="mt-2 break-words text-stone-700">{ticket.description}</p>
             {ticket.photo_base64_or_url && (
-              <img src={ticket.photo_base64_or_url} alt="Фото обращения" className="mt-3 max-h-48 rounded-xl object-cover" />
+              <img
+                src={ticket.photo_base64_or_url}
+                alt="Фото обращения"
+                className="mt-3 h-28 w-full max-w-[12rem] rounded-xl object-cover sm:h-32 md:max-h-48 md:max-w-sm"
+              />
             )}
             {ticket.status === 'done' && (
               <div className="mt-3 rounded-xl bg-pine-50 p-3">
-                {ticket.uk_comment && <p>Ответ УК: {ticket.uk_comment}</p>}
+                {ticket.uk_comment && <p className="break-words">Ответ УК: {ticket.uk_comment}</p>}
                 {ticket.uk_photo_base64_or_url && (
-                  <img src={ticket.uk_photo_base64_or_url} alt="Фотоотчёт УК" className="mt-2 max-h-48 rounded-xl object-cover" />
+                  <img
+                    src={ticket.uk_photo_base64_or_url}
+                    alt="Фотоотчёт УК"
+                    className="mt-2 h-28 w-full max-w-[12rem] rounded-xl object-cover sm:h-32 md:max-h-48 md:max-w-sm"
+                  />
                 )}
               </div>
             )}
