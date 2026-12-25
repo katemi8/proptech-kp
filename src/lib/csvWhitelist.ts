@@ -1,3 +1,4 @@
+import { normalizeUnitForStorage } from '../utils/unitDisplay'
 import { normalizePhone, sanitizeCsvCell } from '../utils/validation'
 
 export type WhitelistImportRow = {
@@ -43,7 +44,7 @@ export function parseWhitelistPaste(text: string): WhitelistImportResult {
       return
     }
 
-    const unit = sanitizeCsvCell(cells[0] ?? '')
+    const unit = normalizeUnitForStorage(sanitizeCsvCell(cells[0] ?? ''))
     const phoneRaw = sanitizeCsvCell(cells[1] ?? '', { isPhone: true })
     const fullName = sanitizeCsvCell(cells[2] ?? '')
     const phone = normalizePhone(phoneRaw)

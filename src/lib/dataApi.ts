@@ -114,6 +114,16 @@ export async function fetchWhitelist(settlementId: string): Promise<WhitelistRes
   return (data ?? []) as WhitelistResident[]
 }
 
+export async function deleteWhitelistResident(settlementId: string, whitelistId: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase
+    .from('whitelist_residents')
+    .delete()
+    .eq('id', whitelistId)
+    .eq('settlement_id', settlementId)
+  if (error) fail(error, 'Не удалось удалить жителя')
+}
+
 export async function addWhitelistResident(
   settlementId: string,
   unit: string,

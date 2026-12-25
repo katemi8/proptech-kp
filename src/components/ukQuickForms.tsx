@@ -7,14 +7,19 @@ import {
   NEWS_BADGE_OPTIONS,
   type NewsBadgeKind,
 } from '../utils/newsBadge'
+import { normalizeUnitForStorage } from '../utils/unitDisplay'
 import { normalizePhone, sanitizePlainText } from '../utils/validation'
 
 export function UkAddResidentForm({
   settlementId,
   onSuccess,
+  onNotice,
+  layout = 'stacked',
 }: {
   settlementId: string
   onSuccess: () => void
+  onNotice?: (message: string) => void
+  layout?: 'stacked' | 'compact'
 }) {
   const [unit, setUnit] = useState('')
   const [phone, setPhone] = useState('')
@@ -26,13 +31,19 @@ export function UkAddResidentForm({
     event.preventDefault()
     setError('')
     const normalized = normalizePhone(phone)
-    if (!unit.trim() || !normalized) {
-      setError('Укажите участок и корректный телефон')
+    const cleanUnit = normalizeUnitForStorage(sanitizePlainText(unit))
+    const cleanName = sanitizePlainText(fullName)
+    if (!cleanUnit || !normalized || !cleanName) {
+      setError('Заполните участок, телефон и ФИО')
       return
     }
     setBusy(true)
     try {
-      await addWhitelistResident(settlementId, sanitizePlainText(unit), normalized, sanitizePlainText(fullName))
+      await addWhitelistResident(settlementId, cleanUnit, normalized, cleanName)
+      setUnit('')
+      setPhone('')
+      setFullName('')
+      onNotice?.('Житель добавлен')
       onSuccess()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось добавить')
@@ -41,8 +52,13 @@ export function UkAddResidentForm({
     }
   }
 
+  const gridClass =
+    layout === 'compact'
+      ? 'grid gap-2 xl:grid-cols-[minmax(0,7rem)_minmax(0,11rem)_minmax(0,1fr)_auto] xl:items-end'
+      : 'grid gap-3 md:grid-cols-2'
+
   return (
-    <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => void onSubmit(event)}>
+    <form className={gridClass} onSubmit={(event) => void onSubmit(event)}>
       <label className="text-sm font-medium">
         Участок *
         <input
@@ -51,11 +67,18 @@ export function UkAddResidentForm({
           onChange={(event) => setUnit(event.target.value)}
           required
           maxLength={20}
-          placeholder="Например: Участок 42А"
+          placeholder={layout === 'compact' ? '45' : 'Например: 42А'}
         />
       </label>
-      <PhoneField id="uk-modal-resident-phone" name="phone" autoComplete="tel" label="Телефон *" value={phone} onChange={setPhone} />
-      <label className="text-sm font-medium md:col-span-2">
+      <PhoneField
+        id={layout === 'compact' ? 'uk-resident-phone-inline' : 'uk-modal-resident-phone'}
+        name="phone"
+        autoComplete="tel"
+        label="Телефон *"
+        value={phone}
+        onChange={setPhone}
+      />
+      <label className={`text-sm font-medium ${layout === 'stacked' ? 'md:col-span-2' : ''}`}>
         ФИО *
         <input
           className={inputClass}
@@ -63,16 +86,20 @@ export function UkAddResidentForm({
           onChange={(event) => setFullName(event.target.value)}
           required
           maxLength={100}
-          placeholder="Например: Иванов Иван Иванович"
+          placeholder="Иванов Иван Иванович"
         />
       </label>
-      {error && <p className="text-sm text-red-700 md:col-span-2">{error}</p>}
+      {error && (
+        <p className={`text-sm text-red-700 ${layout === 'stacked' ? 'md:col-span-2' : 'xl:col-span-4'}`}>{error}</p>
+      )}
       <button
         type="submit"
         disabled={busy}
-        className="md:col-span-2 w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
+        className={`rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60 ${
+          layout === 'stacked' ? 'md:col-span-2 w-full' : 'xl:min-h-[46px] xl:px-5'
+        }`}
       >
-        {busy ? 'Сохранение...' : 'Добавить жителя'}
+        {busy ? '…' : 'Добавить жителя'}
       </button>
     </form>
   )
@@ -81,9 +108,11 @@ export function UkAddResidentForm({
 export function UkPublishNewsForm({
   settlementId,
   onSuccess,
+  onNotice,
 }: {
   settlementId: string
   onSuccess: () => void
+  onNotice?: (message: string) => void
 }) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -108,6 +137,10 @@ export function UkPublishNewsForm({
         encodeNewsBody(badgeKind, sanitizePlainText(content)),
         pinned,
       )
+      setTitle('')
+      setContent('')
+      setPinned(false)
+      onNotice?.('Новость опубликована')
       onSuccess()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось опубликовать')
