@@ -20,3 +20,7 @@ export function useMediaQuery(query: string): boolean {
 export function useIsLgUp() {
   return useMediaQuery('(min-width: 1024px)')
 }
+
+export function useIsMdUp() {
+  return useMediaQuery('(min-width: 768px)')
+}

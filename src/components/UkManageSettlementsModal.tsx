@@ -1,0 +1,132 @@
+import { Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Modal } from './ui'
+import { deleteSettlement, fetchWhitelist } from '../lib/dataApi'
+import { InlineDeleteConfirm } from './InlineDeleteConfirm'
+import type { UkWorkspaceOption } from './UkWorkspaceSwitcher'
+
+type SettlementRow = UkWorkspaceOption & { residentCount: number | null }
+
+type UkManageSettlementsModalProps = {
+  settlements: UkWorkspaceOption[]
+  selectedId: string | null
+  onClose: () => void
+  onChanged: (options?: { deletedId?: string }) => Promise<void>
+  onNotice: (message: string) => void
+}
+
+export function UkManageSettlementsModal({
+  settlements,
+  selectedId,
+  onClose,
+  onChanged,
+  onNotice,
+}: UkManageSettlementsModalProps) {
+  const [rows, setRows] = useState<SettlementRow[]>(
+    settlements.map((row) => ({ ...row, residentCount: null })),
+  )
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const soleCommunity = settlements.length <= 1
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all(
+      settlements.map(async (row) => {
+        try {
+          const list = await fetchWhitelist(row.settlement_id)
+          return { ...row, residentCount: list.length }
+        } catch {
+          return { ...row, residentCount: null }
+        }
+      }),
+    ).then((loaded) => {
+      if (!cancelled) setRows(loaded)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [settlements])
+
+  async function onDelete(id: string) {
+    setBusyId(id)
+    setError('')
+    try {
+      await deleteSettlement(id)
+      setConfirmDeleteId(null)
+      onNotice('Сообщество удалено')
+      await onChanged({ deletedId: id })
+      if (settlements.length <= 1) onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось удалить')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <Modal title="Управление сообществами" onClose={onClose}>
+      <p className="mb-3 text-sm text-stone-600">
+        Удаление сообщества удаляет все связанные данные: жителей, пропуска, новости и обращения.
+      </p>
+      {error && <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <ul className="space-y-3">
+        {rows.map((row) => {
+          const isSelected = row.settlement_id === selectedId
+          const confirmActive = confirmDeleteId === row.settlement_id
+          return (
+            <li
+              key={row.settlement_id}
+              className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-3"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-pine-900">
+                  {row.settlement_name}
+                  {isSelected && <span className="ml-2 text-xs font-normal text-stone-500">(текущее)</span>}
+                </p>
+                <p className="mt-1 text-sm text-stone-600">
+                  {row.residentCount === null ? 'Жители: …' : `Жителей в списке: ${row.residentCount}`}
+                </p>
+              </div>
+              <div className="mt-3 shrink-0 sm:mt-0">
+                {soleCommunity ? (
+                  <div className="max-w-xs">
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-300"
+                      aria-label="Удалить сообщество"
+                    >
+                      <Trash2 className="h-5 w-5" aria-hidden />
+                    </button>
+                    <p className="mt-1 text-xs text-stone-500">Нельзя удалить единственное сообщество</p>
+                  </div>
+                ) : confirmActive ? (
+                  <InlineDeleteConfirm
+                    active
+                    message="Удалить КП и все связанные данные?"
+                    confirmLabel="Удалить"
+                    onConfirm={() => void onDelete(row.settlement_id)}
+                    onCancel={() => setConfirmDeleteId(null)}
+                    busy={busyId === row.settlement_id}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(row.settlement_id)}
+                    disabled={busyId !== null}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    aria-label={`Удалить ${row.settlement_name}`}
+                  >
+                    <Trash2 className="h-5 w-5" aria-hidden />
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </Modal>
+  )
+}

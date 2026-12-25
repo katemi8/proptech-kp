@@ -112,6 +112,12 @@ export async function createSettlement(name: string, ukContacts: string) {
   throw new Error('Не удалось создать сообщество')
 }
 
+export async function deleteSettlement(settlementId: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.from('settlements').delete().eq('id', settlementId)
+  if (error) fail(error, 'Не удалось удалить сообщество')
+}
+
 export async function fetchWhitelist(settlementId: string): Promise<WhitelistResident[]> {
   const supabase = requireSupabase()
   const { data, error } = await supabase

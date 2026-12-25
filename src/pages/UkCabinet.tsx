@@ -39,8 +39,10 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
-import { CabinetMain, CabinetShell } from '../components/CabinetShell'
+import { CabinetHeader, CabinetMain, CabinetShell } from '../components/CabinetShell'
 import { MobileBottomNav } from '../components/MobileBottomNav'
+import { UkManageSettlementsModal } from '../components/UkManageSettlementsModal'
+import { UkWorkspaceSwitcher } from '../components/UkWorkspaceSwitcher'
 import { PageLoader } from '../components/PageLoader'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
@@ -70,7 +72,6 @@ import {
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
-import { useIsLgUp } from '../utils/useMediaQuery'
 import { withTimeout } from '../utils/withTimeout'
 import {
   clearUkSettlementId,
@@ -80,6 +81,38 @@ import {
 
 type UkSettlement = Awaited<ReturnType<typeof fetchMyUkSettlements>>[number]
 
+const UK_NAV_ITEMS = [
+  { id: 'kpp' as UkTab, label: 'Главная', icon: Car },
+  { id: 'passes' as UkTab, label: 'Пропуска', icon: List },
+  { id: 'residents' as UkTab, label: 'Жители', icon: Users },
+  { id: 'news' as UkTab, label: 'Новости', icon: Megaphone },
+  { id: 'tickets' as UkTab, label: 'Обращения', icon: ClipboardList },
+] as const
+
+function UkDesktopNav({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab: UkTab) => void }) {
+  return (
+    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Разделы кабинета УК">
+      {UK_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        const active = activeId === id
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSelect(id)}
+            aria-current={active ? 'page' : undefined}
+            className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+              active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            {label}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
 export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [settlements, setSettlements] = useState<UkSettlement[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(() => readUkSettlementId())
@@ -87,11 +120,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
   const [newsCreateBoot, setNewsCreateBoot] = useState(false)
   const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
   const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
   const [loading, setLoading] = useState(true)
-  const isLgUp = useIsLgUp()
 
   const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
 
@@ -147,6 +180,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       writeUkSettlementId(nextId)
     } else {
       setSelectedId(null)
+      clearUkSettlementId()
     }
   }
 
@@ -189,69 +223,53 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     if (options?.ticketFilter) setTicketFilterBoot(options.ticketFilter)
   }
 
-  return (
-    <CabinetShell bottomPad={Boolean(selected) && !isLgUp}>
-      <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-0">
-        <div className="mx-auto box-border w-full max-w-lg px-3 py-3 sm:px-4 sm:py-4 md:max-w-3xl lg:max-w-6xl">
-          <div className="flex min-w-0 items-start justify-between gap-2 lg:hidden">
-            <div className="flex min-w-0 items-center gap-2 text-base font-semibold text-pine-900">
-              <Building2 className="h-5 w-5 shrink-0" aria-hidden />
-              Кабинет УК
-            </div>
-            <button
-              type="button"
-              onClick={() => void onLogout()}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-base sm:text-sm"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden />
-              Выйти
-            </button>
-          </div>
-          <div className="mt-3 flex min-w-0 flex-col gap-2 lg:mt-0 lg:flex-row lg:items-center lg:justify-between">
-            <div className="hidden min-w-0 items-center gap-2 text-lg font-semibold text-pine-900 lg:flex">
-              <Building2 className="h-5 w-5 shrink-0" aria-hidden />
-              Кабинет УК
-            </div>
-            <select
-              className="w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base lg:max-w-xs sm:text-sm"
-              value={selectedId ?? ''}
-              onChange={(event) => {
-                setSelectedId(event.target.value)
-                writeUkSettlementId(event.target.value)
-              }}
-            >
-              {settlements.length === 0 && <option value="">Нет сообществ</option>}
-              {settlements.map((row) => (
-                <option key={row.settlement_id} value={row.settlement_id}>
-                  {row.settlement_name}
-                </option>
-              ))}
-            </select>
-            <div className="flex flex-wrap gap-2 lg:shrink-0">
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
-                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2.5 text-base font-medium text-white sm:flex-none sm:text-sm"
-              >
-                <Plus className="h-4 w-4 shrink-0" aria-hidden />
-                <span className="sm:hidden">Добавить</span>
-                <span className="hidden sm:inline">Добавить сообщество</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void onLogout()}
-                className="hidden min-h-[42px] items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2.5 text-sm lg:inline-flex"
-              >
-                <LogOut className="h-4 w-4 shrink-0" aria-hidden />
-                Выйти
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
+  function selectSettlement(settlementId: string) {
+    setSelectedId(settlementId)
+    writeUkSettlementId(settlementId)
+  }
 
-      <CabinetMain className="lg:max-w-6xl">
-        <div className="lg:mx-auto lg:max-w-6xl">
+  async function handleSettlementsChanged(options?: { deletedId?: string }) {
+    const prefer =
+      options?.deletedId && options.deletedId === selectedId ? undefined : selectedId ?? undefined
+    await reloadSettlements(prefer)
+  }
+
+  const logoutButton = (
+    <button
+      type="button"
+      onClick={() => void onLogout()}
+      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+    >
+      <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+      Выйти
+    </button>
+  )
+
+  return (
+    <CabinetShell bottomPad={Boolean(selected)}>
+      <CabinetHeader
+        maxWidthClass="max-w-4xl"
+        title={
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold text-pine-800">
+              <Building2 className="h-4 w-4 shrink-0" aria-hidden />
+              Кабинет УК
+            </p>
+            <UkWorkspaceSwitcher
+              settlements={settlements}
+              selectedId={selectedId}
+              disabled={loading}
+              onSelect={selectSettlement}
+              onAddCommunity={() => setCreateOpen(true)}
+              onManageCommunities={() => setManageOpen(true)}
+            />
+          </div>
+        }
+        center={selected && !loading ? <UkDesktopNav activeId={tab} onSelect={goTab} /> : undefined}
+        actions={logoutButton}
+      />
+
+      <CabinetMain className="max-w-4xl px-4 md:max-w-4xl md:px-6">
         {loading && <PageLoader compact label="Загружаем сообщества…" />}
         {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
         {notice && <div className="mb-4"><SuccessNotice>{notice}</SuccessNotice></div>}
@@ -260,37 +278,19 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
           <section className="rounded-3xl bg-white p-6 shadow-sm">
             <h1 className="text-2xl font-semibold text-pine-900">Создайте первое сообщество</h1>
             <p className="mt-2 text-stone-600">После создания появится приветственная новость и ссылка для жителей.</p>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-pine-700 px-4 py-2.5 text-sm font-medium text-white"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
+              Добавить сообщество
+            </button>
           </section>
         )}
 
         {selected && !loading && (
           <>
-            {isLgUp && (
-            <div className="mb-4 grid grid-cols-5 gap-2">
-              {(
-                [
-                  ['kpp', 'Главная', Car],
-                  ['passes', 'Пропуска', List],
-                  ['residents', 'Жители', Users],
-                  ['news', 'Новости', Megaphone],
-                  ['tickets', 'Обращения', ClipboardList],
-                ] as const
-              ).map(([id, label, Icon]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => goTab(id)}
-                  className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium ${
-                    tab === id ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden />
-                  {label}
-                </button>
-              ))}
-            </div>
-            )}
-
             {tab === 'kpp' && (
               <HomePanel
                 settlementId={selected.settlement_id}
@@ -321,20 +321,14 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             )}
           </>
         )}
-        </div>
       </CabinetMain>
 
-      {selected && !loading && !isLgUp && (
+      {selected && !loading && (
         <MobileBottomNav
+          className="md:hidden"
           activeId={tab}
           onSelect={(id) => goTab(id as UkTab)}
-          items={[
-            { id: 'kpp', label: 'Главная', icon: Car },
-            { id: 'passes', label: 'Пропуска', icon: List },
-            { id: 'residents', label: 'Жители', icon: Users },
-            { id: 'news', label: 'Новости', icon: Megaphone },
-            { id: 'tickets', label: 'Заявки', icon: ClipboardList },
-          ]}
+          items={UK_NAV_ITEMS.map(({ id, label, icon }) => ({ id, label, icon }))}
         />
       )}
 
@@ -346,6 +340,16 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             setNotice('Сообщество создано')
             await reloadSettlements(id)
           }}
+        />
+      )}
+
+      {manageOpen && (
+        <UkManageSettlementsModal
+          settlements={settlements}
+          selectedId={selectedId}
+          onClose={() => setManageOpen(false)}
+          onNotice={setNotice}
+          onChanged={handleSettlementsChanged}
         />
       )}
     </CabinetShell>
