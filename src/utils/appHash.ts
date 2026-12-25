@@ -60,28 +60,31 @@ export function ukHashFromTab(tab: UkTab): AppHashRoute {
   }
 }
 
-export type ResidentTab = 'passes' | 'news' | 'tickets'
+export type ResidentTab = 'home' | 'passes' | 'news' | 'tickets'
 
 export function residentTabFromHash(hash: AppHashRoute | null): ResidentTab {
   switch (hash) {
+    case 'passes':
+      return 'passes'
     case 'news':
       return 'news'
     case 'tickets':
       return 'tickets'
     case 'home':
-    case 'passes':
     default:
-      return 'passes'
+      return 'home'
   }
 }
 
 export function residentHashFromTab(tab: ResidentTab): AppHashRoute {
   switch (tab) {
+    case 'passes':
+      return 'passes'
     case 'news':
       return 'news'
     case 'tickets':
       return 'tickets'
-    case 'passes':
+    case 'home':
       return 'home'
   }
 }

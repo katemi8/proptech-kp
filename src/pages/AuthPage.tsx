@@ -1,14 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import {
-  Building2,
-  ClipboardCopy,
-  Home,
-  KeyRound,
-  Phone,
-  ShieldCheck,
-  Trees,
-  X,
-} from 'lucide-react'
+import { Building2, Home, KeyRound, Phone, Trees, X } from 'lucide-react'
 import {
   activateResidentForSettlement,
   checkWhitelistForSettlement,
@@ -31,23 +22,14 @@ import {
   PRIVACY_POLICY_TEXT,
   USER_AGREEMENT_TEXT,
 } from '../utils/legalTexts'
-import {
-  formatPhoneDisplay,
-  isStrongEnoughPassword,
-  isValidPhone,
-  normalizePhone,
-  sanitizeText,
-} from '../utils/validation'
+import { isStrongEnoughPassword, isValidPhone, normalizePhone, sanitizeText } from '../utils/validation'
 
 type RoleTab = 'resident' | 'uk'
 type ResidentSubTab = 'login' | 'register'
 type UkView = 'login' | 'register' | 'recover'
 
-const TEST_RESIDENT_PHONE = '+7 (999) 123-45-67'
-const TEST_RESIDENT_PASSWORD = '123456'
-const TEST_UK_EMAIL = 'uk@sosna.ru'
-const TEST_UK_PASSWORD = '123456'
-const TEST_NEW_RESIDENT_PHONE = '+7 (999) 765-43-21'
+const DEMO_RESIDENT_PHONE = '+7 (999) 555-44-33'
+const DEMO_RESIDENT_PASSWORD = '123456'
 
 function Field({
   id,
@@ -145,52 +127,38 @@ export function AuthPage() {
     return hits[0].settlement_id
   }
 
-  function fillResident() {
+  async function loginAsDemoResident() {
     setTab('resident')
     setResidentSubTab('login')
-    setPhone(TEST_RESIDENT_PHONE)
-    setPassword(TEST_RESIDENT_PASSWORD)
     setError('')
-    setInfo('Подставлены данные жителя уч. №42')
-  }
-
-  function fillUk() {
-    setTab('uk')
-    setUkView('login')
-    setEmail(TEST_UK_EMAIL)
-    setPassword(TEST_UK_PASSWORD)
-    setError('')
-    setInfo('Подставлены данные УК')
-  }
-
-  async function loginAsTestResident() {
-    fillResident()
+    setInfo('')
     setBusy(true)
     try {
-      await loginResident(TEST_RESIDENT_PHONE, TEST_RESIDENT_PASSWORD)
+      try {
+        await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
+        return
+      } catch {
+        const check = await checkWhitelistForSettlement(TEST_SOSNA_SETTLEMENT_ID, DEMO_RESIDENT_PHONE)
+        if (!check.found) {
+          setError('Демо-житель не найден в списке. Выполните SQL-скрипт в Supabase.')
+          return
+        }
+        if (!check.is_activated) {
+          await activateResidentForSettlement(
+            TEST_SOSNA_SETTLEMENT_ID,
+            DEMO_RESIDENT_PHONE,
+            DEMO_RESIDENT_PASSWORD,
+            true,
+          )
+          return
+        }
+        await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
+      }
     } catch (err) {
-      setError(toUserError(err, 'Не удалось войти тестовым жителем'))
+      setError(toUserError(err, 'Не удалось войти демо-жителем'))
     } finally {
       setBusy(false)
     }
-  }
-
-  async function loginAsTestUk() {
-    fillUk()
-    setBusy(true)
-    try {
-      await loginUk(TEST_UK_EMAIL, TEST_UK_PASSWORD)
-    } catch (err) {
-      setError(toUserError(err, 'Не удалось войти тестовой УК'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function openTestActivate() {
-    setTab('resident')
-    setPhone(TEST_NEW_RESIDENT_PHONE)
-    void openCommunityLink(TEST_SOSNA_SETTLEMENT_ID)
   }
 
   async function onResidentLogin(event: FormEvent) {
@@ -705,58 +673,14 @@ export function AuthPage() {
               {info && <p className="mt-4 rounded-xl bg-pine-50 px-3 py-2 text-sm text-pine-800">{info}</p>}
             </section>
 
-            <section className="rounded-3xl border border-dashed border-pine-300 bg-white/80 p-5">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-pine-900">
-                <ShieldCheck className="h-4 w-4" aria-hidden />
-                Тестовые данные для проверки (КП «Сосновый берег»)
-              </h2>
-              <ul className="mt-3 space-y-1 text-sm text-stone-600">
-                <li>УК: {TEST_UK_EMAIL} / {TEST_UK_PASSWORD}</li>
-                <li>Житель уч. №42: {TEST_RESIDENT_PHONE} / {TEST_RESIDENT_PASSWORD}</li>
-                <li>Новый житель (регистрация): {formatPhoneDisplay('+79997654321')}</li>
-                <li>Кодовое слово УК для восстановления: СОСНА</li>
-              </ul>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={fillResident}
-                  className="rounded-xl bg-pine-100 px-3 py-2 text-sm font-medium text-pine-800"
-                >
-                  Подставить жителя
-                </button>
-                <button
-                  type="button"
-                  onClick={fillUk}
-                  className="rounded-xl bg-pine-100 px-3 py-2 text-sm font-medium text-pine-800"
-                >
-                  Подставить УК
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void loginAsTestResident()}
-                  className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-                >
-                  Войти как житель
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void loginAsTestUk()}
-                  className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
-                >
-                  Войти как УК
-                </button>
-                <button
-                  type="button"
-                  onClick={openTestActivate}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-pine-100 px-3 py-2 text-sm font-medium text-pine-800 sm:col-span-2"
-                >
-                  <ClipboardCopy className="h-4 w-4" aria-hidden />
-                  Открыть регистрацию (тест)
-                </button>
-              </div>
-            </section>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void loginAsDemoResident()}
+              className="w-full rounded-xl border border-dashed border-pine-300 bg-white/80 px-3 py-2.5 text-sm font-medium text-pine-800 disabled:opacity-60"
+            >
+              Войти как житель
+            </button>
           </div>
         </main>
       </div>
