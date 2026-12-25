@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Home, List, LogOut, Megaphone, Plus, Ticket, Car, Trash2 } from 'lucide-react'
+import { Home, List, LogOut, Megaphone, Plus, Ticket, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyResidentSettlements } from '../lib/authApi'
