@@ -37,9 +37,11 @@ import {
 import {
   addIsoDays,
   formatPassSchedule,
+  isPassCoversDate,
   isPassRelevantForHome,
   passEndDate,
 } from '../utils/passDisplay'
+import { formatUnitLabel } from '../utils/unitDisplay'
 import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
@@ -72,7 +74,7 @@ function ResidentDesktopNav({
 }) {
   return (
     <nav className="flex flex-nowrap items-center justify-center gap-1.5" aria-label="Разделы">
-      {RESIDENT_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+      {RESIDENT_NAV_ITEMS.map(({ id, label }) => {
         const active = activeId === id
         const badge = (id === 'news' && newsBadge) || (id === 'tickets' && ticketsBadge)
         return (
@@ -81,11 +83,10 @@ function ResidentDesktopNav({
             type="button"
             onClick={() => onSelect(id)}
             aria-current={active ? 'page' : undefined}
-            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`relative whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
               active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden />
             {label}
             {badge && !active && (
               <span
@@ -184,15 +185,28 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       })
   }, [selected, tab])
 
-  const residentTitle =
-    selected?.full_name?.trim() || (loading ? 'Кабинет жителя' : 'Кабинет жителя')
+  const residentName = selected?.full_name?.trim() || 'Кабинет жителя'
+  const residentMeta =
+    selected != null
+      ? `${selected.settlement_name} · ${formatUnitLabel(selected.unit)}`
+      : ''
 
   return (
     <CabinetShell bottomPadUntil="lg">
       <CabinetHeader
-        maxWidthClass="max-w-3xl"
+        maxWidthClass="mx-auto w-full max-w-6xl px-3 sm:px-6"
         centerFrom="lg"
-        title={residentTitle}
+        leading={
+          <>
+            <div className="truncate text-base font-semibold text-pine-900 lg:hidden">{residentName}</div>
+            <div className="hidden min-w-0 shrink-0 lg:block">
+              <p className="max-w-[200px] truncate text-sm font-semibold text-pine-900">{residentName}</p>
+              {selected && (
+                <p className="max-w-[200px] truncate text-xs text-stone-500">{residentMeta}</p>
+              )}
+            </div>
+          </>
+        }
         center={
           selected && !loading ? (
             <ResidentDesktopNav
@@ -207,7 +221,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            className="inline-flex shrink-0 min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-300 px-3 py-2 text-sm"
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden />
             Выйти
@@ -334,10 +348,10 @@ function HomeTab({
   )
 }
 
-type ResidentPassSubTab = 'guest' | 'permanent'
+type ResidentPassSubTab = 'today' | 'all' | 'permanent'
 
 function ResidentPassesTab({ membership }: { membership: Membership }) {
-  const [subTab, setSubTab] = useState<ResidentPassSubTab>('guest')
+  const [subTab, setSubTab] = useState<ResidentPassSubTab>('today')
   const [passes, setPasses] = useState<GuestPass[]>([])
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
   const [passOpen, setPassOpen] = useState(false)
@@ -368,6 +382,14 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
     return [...active, ...past]
   }, [passes, today])
 
+  const todayPasses = useMemo(
+    () => sortedPasses.filter((pass) => isPassCoversDate(pass, today)),
+    [sortedPasses, today],
+  )
+
+  const visiblePasses = subTab === 'today' ? todayPasses : sortedPasses
+  const desktopGuestActive = subTab === 'today' || subTab === 'all'
+
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [membership.settlement_id, membership.phone])
@@ -378,7 +400,7 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
   return (
     <section className="space-y-4">
       <SectionPageHeader title="Пропуска">
-        {subTab === 'guest' ? (
+        {subTab !== 'permanent' ? (
           <button type="button" onClick={() => setPassOpen(true)} className={createPassButtonClass}>
             <Plus className="h-5 w-5 shrink-0" aria-hidden />
             Оформить пропуск
@@ -391,11 +413,31 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
         )}
       </SectionPageHeader>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <div className="mobile-tab-row">
+      <div className="flex flex-nowrap gap-1 lg:hidden">
+        {(
+          [
+            ['today', 'Сегодня'],
+            ['permanent', 'Постоянные'],
+            ['all', 'Все'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSubTab(id)}
+            className={`min-w-0 flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-medium sm:text-sm ${
+              subTab === id ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="mobile-tab-row hidden lg:flex">
         <button
           type="button"
-          onClick={() => setSubTab('guest')}
-          className={`mobile-tab ${subTab === 'guest' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'}`}
+          onClick={() => setSubTab('all')}
+          className={`mobile-tab ${desktopGuestActive ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'}`}
         >
           Разовые и временные
         </button>
@@ -408,13 +450,17 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
         </button>
       </div>
 
-      {subTab === 'guest' && (
+      {subTab !== 'permanent' && (
         <div className="space-y-3">
           {passNotice && (
             <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">{passNotice}</p>
           )}
-          {sortedPasses.length === 0 && <p className="text-stone-500">Пропусков пока нет.</p>}
-          {sortedPasses.map((pass) => {
+          {visiblePasses.length === 0 && (
+            <p className="text-stone-500">
+              {subTab === 'today' ? 'На сегодня пропусков нет.' : 'Пропусков пока нет.'}
+            </p>
+          )}
+          {visiblePasses.map((pass) => {
             const isPast = passEndDate(pass) < today
             const canManage = !isPast
             return (
