@@ -70,6 +70,7 @@ import {
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
+import { withTimeout } from '../utils/withTimeout'
 import {
   clearUkSettlementId,
   readUkSettlementId,
@@ -135,7 +136,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   }
 
   async function reloadSettlements(preferId?: string) {
-    const rows = await fetchMyUkSettlements()
+    const rows = await withTimeout(fetchMyUkSettlements(), 12_000, 'Загрузка сообществ')
     setSettlements(rows)
     const nextId = await resolveUkSettlementId(rows, preferId ?? selectedId, {
       probeScores: Boolean(preferId ?? selectedId),

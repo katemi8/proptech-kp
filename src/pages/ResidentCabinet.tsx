@@ -41,6 +41,7 @@ import {
 import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatUnitLabel } from '../utils/unitDisplay'
+import { withTimeout } from '../utils/withTimeout'
 import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 import {
@@ -64,7 +65,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   const multipleCommunities = rows.length > 1
 
   useEffect(() => {
-    void fetchMyResidentSettlements()
+    void withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
       .then((data) => {
         setRows(data)
         if (data.length === 1) {
@@ -221,8 +222,8 @@ function HomeTab({
   const today = todayIsoDate()
 
   async function load() {
-    await expireStalePasses(membership.settlement_id)
-    const [passRows, newsRows] = await Promise.all([
+    const [, passRows, newsRows] = await Promise.all([
+      expireStalePasses(membership.settlement_id),
       fetchPasses(membership.settlement_id, membership.phone),
       fetchNews(membership.settlement_id),
     ])
@@ -294,8 +295,8 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
   const today = todayIsoDate()
 
   async function load() {
-    await expireStalePasses(membership.settlement_id)
-    const [passRows, vehicleRows] = await Promise.all([
+    const [, passRows, vehicleRows] = await Promise.all([
+      expireStalePasses(membership.settlement_id),
       fetchPasses(membership.settlement_id, membership.phone),
       fetchVehicles(membership.settlement_id, membership.phone),
     ])

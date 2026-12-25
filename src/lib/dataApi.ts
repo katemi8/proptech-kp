@@ -16,6 +16,7 @@ import {
   isTestSosnaSettlement,
 } from '../utils/ukOnboarding'
 import { encodeNewsBody } from '../utils/newsBadge'
+import { withTimeout } from '../utils/withTimeout'
 
 function fail(error: { message?: string } | null, fallback: string): never {
   throw new Error(toUserError(error?.message || fallback, fallback))
@@ -45,14 +46,22 @@ export async function expireStalePasses(settlementId: string) {
   try {
     const supabase = requireSupabase()
     const today = todayIsoDate()
-    const { error } = await supabase.rpc('expire_stale_guest_passes', { p_settlement_id: settlementId })
+    const { error } = await withTimeout(
+      supabase.rpc('expire_stale_guest_passes', { p_settlement_id: settlementId }),
+      4000,
+      'expire_stale_guest_passes',
+    )
     if (!error) return
 
-    const { data: rows } = await supabase
-      .from('guest_passes')
-      .select('id, visit_date, valid_until')
-      .eq('settlement_id', settlementId)
-      .eq('status', 'active')
+    const { data: rows } = await withTimeout(
+      supabase
+        .from('guest_passes')
+        .select('id, visit_date, valid_until')
+        .eq('settlement_id', settlementId)
+        .eq('status', 'active'),
+      4000,
+      'guest_passes',
+    )
 
     const staleIds = (rows ?? [])
       .filter((row) => {
