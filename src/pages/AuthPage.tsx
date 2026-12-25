@@ -131,11 +131,7 @@ export function AuthPage() {
         await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
         return
       } catch (loginErr) {
-        const check = await checkWhitelistForSettlement(TEST_SOSNA_SETTLEMENT_ID, DEMO_RESIDENT_PHONE)
-        if (!check.found) {
-          throw loginErr
-        }
-        if (!check.is_activated) {
+        try {
           await activateResidentForSettlement(
             TEST_SOSNA_SETTLEMENT_ID,
             DEMO_RESIDENT_PHONE,
@@ -144,8 +140,15 @@ export function AuthPage() {
             true,
           )
           return
+        } catch (activateErr) {
+          const loginMessage =
+            loginErr instanceof Error ? loginErr.message : 'Неверный телефон или пароль'
+          const activateMessage =
+            activateErr instanceof Error ? activateErr.message : 'Активация не удалась'
+          throw new Error(
+            `${loginMessage}. ${activateMessage}. Выполните supabase/patch-resident-secret-word-demo.sql в Supabase.`,
+          )
         }
-        throw loginErr
       }
     } catch (err) {
       setError(toUserError(err, 'Демо-житель недоступен. Выполните patch-resident-secret-word-demo.sql в Supabase.'))
