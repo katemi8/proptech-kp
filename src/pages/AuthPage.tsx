@@ -4,7 +4,6 @@ import {
   activateResidentForSettlement,
   checkWhitelistForSettlement,
   fetchSettlementById,
-  isTransientNetworkError,
   loginResident,
   loginUk,
   lookupResidentSettlements,
@@ -13,7 +12,7 @@ import {
   registerUk,
   toUserError,
 } from '../lib/authApi'
-import { readCommunityIdFromUrl, TEST_SOSNA_SETTLEMENT_ID } from '../utils/ukOnboarding'
+import { readCommunityIdFromUrl } from '../utils/ukOnboarding'
 import type { SettlementPublic } from '../lib/types'
 import { PhoneField } from '../components/PhoneField'
 import { PdConsentCheckboxes } from '../components/PdConsentCheckboxes'
@@ -31,11 +30,10 @@ type RoleTab = 'resident' | 'uk'
 type ResidentSubTab = 'login' | 'register' | 'recover'
 type UkView = 'login' | 'register' | 'recover'
 
-const DEMO_RESIDENT_PHONE = '+7 (999) 555-44-33'
-const DEMO_RESIDENT_PASSWORD = '123456'
-const DEMO_RESIDENT_CODE_WORD = 'Барсик'
-const DEMO_UK_EMAIL = 'uk@sosna.ru'
-const DEMO_UK_PASSWORD = '123456'
+const TEST_RESIDENT_PHONE = '+7 (999) 555-44-33'
+const TEST_RESIDENT_PASSWORD = '123456'
+const TEST_UK_EMAIL = 'uk@sosna.ru'
+const TEST_UK_PASSWORD = '123456'
 
 function Field({
   id,
@@ -116,56 +114,6 @@ export function AuthPage() {
       setInfo(`Регистрация в сообществе «${found.name}»`)
     } catch (err) {
       setError(toUserError(err, 'Не удалось открыть ссылку'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function loginAsDemoResident() {
-    setTab('resident')
-    setResidentSubTab('login')
-    setError('')
-    setInfo('')
-    setBusy(true)
-    try {
-      try {
-        await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
-        return
-      } catch (loginErr) {
-        const loginMessage = loginErr instanceof Error ? loginErr.message : 'Не удалось войти'
-        if (isTransientNetworkError(loginMessage)) {
-          throw new Error(
-            'С телефона не удалось связаться с Supabase (LTE/VPN/фильтры). На ПК вход уже работает — попробуйте Wi‑Fi или вручную: +7 (999) 555-44-33, пароль 123456.',
-          )
-        }
-        if (!/Неверный телефон|пароль/i.test(loginMessage)) {
-          throw loginErr
-        }
-        await activateResidentForSettlement(
-          TEST_SOSNA_SETTLEMENT_ID,
-          DEMO_RESIDENT_PHONE,
-          DEMO_RESIDENT_PASSWORD,
-          DEMO_RESIDENT_CODE_WORD,
-          true,
-        )
-      }
-    } catch (err) {
-      setError(toUserError(err, 'Демо-житель недоступен. Выполните patch-resident-secret-word-demo.sql в Supabase.'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function loginAsDemoUk() {
-    setTab('uk')
-    setUkView('login')
-    setError('')
-    setInfo('')
-    setBusy(true)
-    try {
-      await loginUk(DEMO_UK_EMAIL, DEMO_UK_PASSWORD)
-    } catch (err) {
-      setError(toUserError(err, 'Демо-УК недоступна. Выполните SQL-скрипт в Supabase.'))
     } finally {
       setBusy(false)
     }
@@ -802,27 +750,27 @@ export function AuthPage() {
               {info && <p className="mt-4 rounded-xl bg-pine-50 px-3 py-2 text-sm text-pine-800">{info}</p>}
             </section>
 
-            <section className="rounded-3xl border border-dashed border-pine-200 bg-white/90 p-4 shadow-sm">
-              <h2 className="text-sm font-semibold text-pine-900">
-                Для демо: ниже можно посмотреть работу продукта с уже заполненными данными
-              </h2>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void loginAsDemoResident()}
-                  className="rounded-xl bg-pine-700 px-3 py-2.5 text-sm font-medium text-white disabled:opacity-60"
-                >
-                  Войти как житель
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void loginAsDemoUk()}
-                  className="rounded-xl bg-pine-700 px-3 py-2.5 text-sm font-medium text-white disabled:opacity-60"
-                >
-                  Войти как УК
-                </button>
+            <section className="rounded-3xl border border-dashed border-pine-200 bg-white/90 p-4 text-sm text-stone-700 shadow-sm">
+              <h2 className="font-semibold text-pine-900">Тестовые учётные записи</h2>
+              <div className="mt-3 space-y-4">
+                <div>
+                  <p className="font-medium text-pine-800">Тестовый житель</p>
+                  <p className="mt-1">
+                    Телефон: <span className="text-stone-900">{TEST_RESIDENT_PHONE}</span>
+                  </p>
+                  <p>
+                    Пароль: <span className="text-stone-900">{TEST_RESIDENT_PASSWORD}</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="font-medium text-pine-800">УК</p>
+                  <p className="mt-1">
+                    Email: <span className="text-stone-900">{TEST_UK_EMAIL}</span>
+                  </p>
+                  <p>
+                    Пароль: <span className="text-stone-900">{TEST_UK_PASSWORD}</span>
+                  </p>
+                </div>
               </div>
             </section>
           </div>
