@@ -838,13 +838,9 @@ function ResidentsPanel({
 
 function ResidentsOnboardingHint({ onImport }: { onImport: () => void }) {
   return (
-    <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4">
+    <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4 sm:hidden">
       <h3 className="text-base font-semibold text-pine-900">Быстрый старт реестра жителей</h3>
-      <p className="mt-2 hidden text-sm text-stone-600 sm:block">
-        Загрузите список из Excel или CSV — жители активируются по номеру телефона из реестра, без SMS-подтверждения.
-        Формат строки: участок; телефон; ФИО.
-      </p>
-      <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
+      <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={onImport}
