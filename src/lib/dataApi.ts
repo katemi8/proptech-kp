@@ -283,12 +283,12 @@ export async function updateNews(id: string, title: string, content: string, pin
 
 export async function fetchTickets(settlementId: string, phone?: string): Promise<Ticket[]> {
   const supabase = requireSupabase()
-  let query = supabase
-    .from('tickets')
-    .select('*')
-    .eq('settlement_id', settlementId)
-    .order('created_at', { ascending: false })
-  if (phone) query = query.eq('resident_phone', phone)
+  let query = supabase.from('tickets').select('*').eq('settlement_id', settlementId)
+  if (phone) {
+    query = query.eq('resident_phone', phone).order('updated_at', { ascending: false })
+  } else {
+    query = query.order('created_at', { ascending: false })
+  }
   const { data, error } = await query
   if (error) fail(error, 'Не удалось загрузить обращения')
   return (data ?? []) as Ticket[]
@@ -320,6 +320,9 @@ export async function updateTicket(
   patch: { status?: TicketStatus; uk_comment?: string | null; uk_photo_base64_or_url?: string | null },
 ) {
   const supabase = requireSupabase()
-  const { error } = await supabase.from('tickets').update(patch).eq('id', id)
+  const { error } = await supabase
+    .from('tickets')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', id)
   if (error) fail(error, 'Не удалось обновить обращение')
 }

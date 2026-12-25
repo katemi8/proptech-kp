@@ -26,6 +26,7 @@ import {
   writeAppHash,
   type ResidentTab,
 } from '../utils/appHash'
+import { hasUnreadUkTicketUpdates, markTicketsTabSeen } from '../utils/ticketActivity'
 import { formatNewsDateTime, sanitizePlainText } from '../utils/validation'
 
 const SETTLEMENT_KEY = 'proptech.settlementId'
@@ -36,6 +37,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   const [rows, setRows] = useState<Membership[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
   const [tab, setTab] = useState<ResidentTab>(() => residentTabFromHash(parseAppHash()))
+  const [ticketsTabDot, setTicketsTabDot] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -75,6 +77,20 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
     localStorage.setItem(SETTLEMENT_KEY, id)
     setSelectedId(id)
   }
+
+  useEffect(() => {
+    if (!selected) return
+    if (tab === 'tickets') {
+      markTicketsTabSeen(selected.settlement_id, selected.phone)
+      setTicketsTabDot(false)
+      return
+    }
+    void fetchTickets(selected.settlement_id, selected.phone)
+      .then((rows) => {
+        setTicketsTabDot(hasUnreadUkTicketUpdates(rows, selected.settlement_id, selected.phone))
+      })
+      .catch(() => setTicketsTabDot(false))
+  }, [selected, tab])
 
   return (
     <div className="min-h-svh bg-sand-50 pb-24">
@@ -137,12 +153,18 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
                 key={id}
                 type="button"
                 onClick={() => goTab(id)}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${
+                className={`relative flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${
                   tab === id ? 'font-semibold text-pine-800' : 'text-stone-500'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden />
                 {label}
+                {id === 'tickets' && ticketsTabDot && tab !== 'tickets' && (
+                  <span
+                    className="absolute right-[calc(50%-1.75rem)] top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+                    aria-hidden
+                  />
+                )}
               </button>
             ))}
           </div>
@@ -464,6 +486,7 @@ const EMERGENCY_DISPATCH_DISPLAY = '+7 (495) 123-45-67'
 function TicketsTab({ membership }: { membership: Membership }) {
   const [items, setItems] = useState<TicketRow[]>([])
   const [open, setOpen] = useState(false)
+  const [createdNotice, setCreatedNotice] = useState(false)
   const [error, setError] = useState('')
 
   async function load() {
@@ -491,6 +514,11 @@ function TicketsTab({ membership }: { membership: Membership }) {
       >
         Сообщить о проблеме
       </button>
+      {createdNotice && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">
+          Обращение создано, спасибо! Обновление статуса появится в этом разделе
+        </p>
+      )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       {items.map((ticket) => {
         const badge = ticketStatusLabel(ticket.status)
@@ -522,6 +550,7 @@ function TicketsTab({ membership }: { membership: Membership }) {
           onClose={() => setOpen(false)}
           onSaved={async () => {
             setOpen(false)
+            setCreatedNotice(true)
             await load()
           }}
         />

@@ -8,6 +8,7 @@ import {
   Megaphone,
   Plus,
   Search,
+  User,
   Users,
 } from 'lucide-react'
 import { NewsBadgeTag } from '../components/NewsBadgeTag'
@@ -984,6 +985,8 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
   const [items, setItems] = useState<Ticket[]>([])
   const [residentNames, setResidentNames] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<'all' | TicketStatus>('new')
+  const [heldIds, setHeldIds] = useState<Set<string>>(() => new Set())
+  const [statusHints, setStatusHints] = useState<Record<string, string>>({})
   const [closing, setClosing] = useState<Ticket | null>(null)
   const [error, setError] = useState('')
 
@@ -1001,6 +1004,28 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [settlementId])
 
+  function selectFilter(next: 'all' | TicketStatus) {
+    setFilter(next)
+    setHeldIds(new Set())
+    setStatusHints({})
+  }
+
+  function patchTicketLocal(id: string, patch: Partial<Ticket>) {
+    const now = new Date().toISOString()
+    setItems((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch, updated_at: now } : row)))
+  }
+
+  async function takeInWork(ticket: Ticket) {
+    try {
+      await updateTicket(ticket.id, { status: 'in_progress' })
+      patchTicketLocal(ticket.id, { status: 'in_progress' })
+      setHeldIds((prev) => new Set(prev).add(ticket.id))
+      setStatusHints((prev) => ({ ...prev, [ticket.id]: '✓ Статус изменён на «В работе»' }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось обновить статус')
+    }
+  }
+
   const counts = useMemo(
     () => ({
       new: items.filter((item) => item.status === 'new').length,
@@ -1012,13 +1037,16 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
   )
 
   const visible = useMemo(() => {
-    const filtered = filter === 'all' ? items : items.filter((item) => item.status === filter)
-    const asc = filter === 'new'
-    return [...filtered].sort((a, b) => {
-      const cmp = a.created_at.localeCompare(b.created_at)
-      return asc ? cmp : -cmp
-    })
-  }, [items, filter])
+    const filtered =
+      filter === 'all'
+        ? items
+        : items.filter((item) => item.status === filter || heldIds.has(item.id))
+    if (filter === 'new') {
+      return [...filtered].sort((a, b) => a.created_at.localeCompare(b.created_at))
+    }
+    const sortKey = (ticket: Ticket) => ticket.updated_at || ticket.created_at
+    return [...filtered].sort((a, b) => sortKey(b).localeCompare(sortKey(a)))
+  }, [items, filter, heldIds])
 
   return (
     <section className="space-y-4">
@@ -1035,22 +1063,26 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
           <button
             key={id}
             type="button"
-            onClick={() => setFilter(id)}
+            onClick={() => selectFilter(id)}
             className={`rounded-xl px-3 py-2 text-sm ${filter === id ? 'bg-pine-700 text-white' : 'bg-white'}`}
           >
             {label} ({counts[id]})
           </button>
         ))}
       </div>
+      {filter !== 'new' && <p className="text-xs text-stone-500">Сначала недавние обновления</p>}
       {visible.map((ticket) => {
         const badge = ticketStatusLabel(ticket.status)
         const residentName = residentNames[ticket.resident_phone]
         return (
           <article key={ticket.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
-            <div className="absolute right-4 top-4">
+            <div className="absolute right-4 top-4 flex items-center gap-1.5">
+              {ticket.status === 'in_progress' && (
+                <User className="h-4 w-4 text-amber-700" aria-label="В работе у диспетчера" />
+              )}
               <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
             </div>
-            <div className="pr-28">
+            <div className="pr-32">
               <p className="text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
               <p className="mt-1 font-semibold text-pine-900">
                 {residentName || 'Житель'}
@@ -1058,6 +1090,9 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
               </p>
               <p className="mt-2 text-stone-700">{ticket.description}</p>
             </div>
+            {statusHints[ticket.id] && (
+              <p className="mt-2 text-sm font-medium text-emerald-700">{statusHints[ticket.id]}</p>
+            )}
             {ticket.photo_base64_or_url && (
               <img src={ticket.photo_base64_or_url} alt="Фото жителя" className="mt-3 max-h-48 rounded-xl object-cover" />
             )}
@@ -1070,7 +1105,7 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
                 <button
                   type="button"
                   className="rounded-xl bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950"
-                  onClick={() => void updateTicket(ticket.id, { status: 'in_progress' }).then(load)}
+                  onClick={() => void takeInWork(ticket)}
                 >
                   Взять в работу
                 </button>
@@ -1092,9 +1127,11 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
         <CloseTicketModal
           ticket={closing}
           onClose={() => setClosing(null)}
-          onSaved={async () => {
+          onSaved={async (saved) => {
             setClosing(null)
-            await load()
+            patchTicketLocal(saved.id, saved)
+            setHeldIds((prev) => new Set(prev).add(saved.id))
+            setStatusHints((prev) => ({ ...prev, [saved.id]: '✓ Статус изменён на «Выполнена»' }))
           }}
         />
       )}
@@ -1109,7 +1146,7 @@ function CloseTicketModal({
 }: {
   ticket: Ticket
   onClose: () => void
-  onSaved: () => Promise<void>
+  onSaved: (saved: Ticket) => Promise<void>
 }) {
   const [comment, setComment] = useState(ticket.uk_comment ?? '')
   const [photo, setPhoto] = useState<string | null>(ticket.uk_photo_base64_or_url)
@@ -1123,12 +1160,20 @@ function CloseTicketModal({
     }
     setBusy(true)
     try {
+      const ukComment = sanitizePlainText(comment) || null
       await updateTicket(ticket.id, {
         status: 'done',
-        uk_comment: sanitizePlainText(comment) || null,
+        uk_comment: ukComment,
         uk_photo_base64_or_url: photo,
       })
-      await onSaved()
+      const now = new Date().toISOString()
+      await onSaved({
+        ...ticket,
+        status: 'done',
+        uk_comment: ukComment,
+        uk_photo_base64_or_url: photo,
+        updated_at: now,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось закрыть заявку')
     } finally {

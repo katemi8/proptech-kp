@@ -95,6 +95,7 @@ export type Ticket = {
   uk_comment: string | null
   uk_photo_base64_or_url: string | null
   created_at: string
+  updated_at: string
 }
 
 export type GateOverrideReason = 'Спецтранспорт' | 'Звонок жителя' | 'Сбой'
