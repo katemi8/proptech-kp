@@ -1,70 +1,59 @@
 import type { WhitelistResident } from '../lib/types'
 
-/** Тестовая территория «Сосновый берег» из seed (schema.sql). */
+/** Тестовое сообщество «Сосновый берег» из seed (schema.sql). */
 export const TEST_SOSNA_SETTLEMENT_ID = '11111111-1111-4111-8111-111111111111'
-export const TEST_SOSNA_INVITE_CODE = 'SOSNA-2026'
 
-function inviteUrl(inviteCode: string): string {
-  const url = new URL(window.location.href)
-  url.search = ''
-  url.hash = ''
-  url.searchParams.set('invite', inviteCode)
-  return url.toString()
-}
+export const AUTO_WELCOME_NEWS_TITLE = 'Добро пожаловать!'
 
-export const WELCOME_NEWS_TITLE = 'Добро пожаловать в наш онлайн-сервис!'
-
-export const WELCOME_NEWS_BODY =
-  'Уважаемые жители! Теперь всё важное — в одном месте: заказ пропуска на авто или такси за 10 секунд, объявления УК без лишнего шума в чатах и прямые обращения к управляющей компании. Войдите по номеру телефона из реестра УК — SMS не требуются.'
+export const AUTO_WELCOME_NEWS_BODY =
+  'Добро пожаловать в онлайн-сервис нашего сообщества! Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления и отправлять обращения напрямую в УК.'
 
 export const WHITELIST_CSV_SAMPLE =
   '42; +79991234567; Иванов Иван Иванович\n15; +79997654321; Петрова Анна Сергеевна\n7; +79995556677; Сидоров Пётр Ильич'
 
-function checklistHiddenKey(settlementId: string) {
-  return `proptech.ukChecklistHidden.${settlementId}`
-}
-
-function inviteCopiedKey(settlementId: string) {
+function inviteLinkCopiedKey(settlementId: string) {
   return `proptech.ukInviteCopied.${settlementId}`
 }
 
-export function readChecklistHidden(settlementId: string): boolean {
-  return localStorage.getItem(checklistHiddenKey(settlementId)) === '1'
-}
-
-export function setChecklistHidden(settlementId: string, hidden: boolean) {
-  if (hidden) localStorage.setItem(checklistHiddenKey(settlementId), '1')
-  else localStorage.removeItem(checklistHiddenKey(settlementId))
-}
-
 export function readInviteCopied(settlementId: string): boolean {
-  return localStorage.getItem(inviteCopiedKey(settlementId)) === '1'
+  return localStorage.getItem(inviteLinkCopiedKey(settlementId)) === '1'
 }
 
 export function markInviteCopied(settlementId: string) {
-  localStorage.setItem(inviteCopiedKey(settlementId), '1')
+  localStorage.setItem(inviteLinkCopiedKey(settlementId), '1')
 }
 
 export function resetUkOnboardingLocal(settlementId: string) {
-  localStorage.removeItem(checklistHiddenKey(settlementId))
-  localStorage.removeItem(inviteCopiedKey(settlementId))
+  localStorage.removeItem(inviteLinkCopiedKey(settlementId))
 }
 
-export function isTestSosnaSettlement(settlementId: string, inviteCode?: string | null): boolean {
-  return settlementId === TEST_SOSNA_SETTLEMENT_ID || inviteCode === TEST_SOSNA_INVITE_CODE
+export function isTestSosnaSettlement(settlementId: string): boolean {
+  return settlementId === TEST_SOSNA_SETTLEMENT_ID
 }
 
-export function buildResidentChatInviteText(settlementName: string, inviteCode: string): string {
-  const link = inviteUrl(inviteCode)
+export function communityServiceUrl(settlementId: string): string {
+  const url = new URL(window.location.href)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('community', settlementId)
+  return url.toString()
+}
+
+export function readCommunityIdFromUrl(): string | null {
+  const id = new URLSearchParams(window.location.search).get('community')?.trim()
+  return id || null
+}
+
+export function buildResidentChatInviteText(settlementName: string, settlementId: string): string {
+  const link = communityServiceUrl(settlementId)
   return `Добрый день, соседи!
 
-Запустили онлайн-сервис для территории «${settlementName}».
+Запустили онлайн-сервис сообщества «${settlementName}».
 
 Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления УК и отправлять обращения напрямую в управляющую компанию.
 
-Вход по номеру телефона из реестра УК (SMS не нужны).
-Код доступа: ${inviteCode}
-Ссылка: ${link}`
+Вход по номеру телефона из списка УК (SMS не нужны).
+Ссылка на сервис: ${link}`
 }
 
 export function isDemoWhitelistRow(row: WhitelistResident): boolean {

@@ -7,7 +7,6 @@ import {
   NEWS_BADGE_OPTIONS,
   type NewsBadgeKind,
 } from '../utils/newsBadge'
-import { WELCOME_NEWS_BODY, WELCOME_NEWS_TITLE } from '../utils/ukOnboarding'
 import { normalizePhone, sanitizePlainText } from '../utils/validation'
 
 export function UkAddResidentForm({
@@ -82,11 +81,9 @@ export function UkAddResidentForm({
 export function UkPublishNewsForm({
   settlementId,
   onSuccess,
-  showWelcomeTemplate = true,
 }: {
   settlementId: string
   onSuccess: () => void
-  showWelcomeTemplate?: boolean
 }) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -98,13 +95,6 @@ export function UkPublishNewsForm({
   const titleLen = sanitizePlainText(title).length
   const contentLen = sanitizePlainText(content).length
   const canPublish = titleLen >= 5 && contentLen >= 10 && !busy
-
-  function applyWelcomeTemplate() {
-    setTitle(WELCOME_NEWS_TITLE)
-    setContent(WELCOME_NEWS_BODY)
-    setBadgeKind('announcement')
-    setPinned(true)
-  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -128,15 +118,6 @@ export function UkPublishNewsForm({
 
   return (
     <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
-      {showWelcomeTemplate && (
-        <button
-          type="button"
-          onClick={applyWelcomeTemplate}
-          className="rounded-xl border border-pine-200 bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800"
-        >
-          Подставить приветственный шаблон
-        </button>
-      )}
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
         <div className="flex flex-wrap gap-2">

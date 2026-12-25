@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Building2,
   ClipboardCopy,
@@ -10,9 +10,9 @@ import {
   X,
 } from 'lucide-react'
 import {
-  activateResident,
-  checkWhitelist,
-  fetchSettlementByInvite,
+  activateResidentForSettlement,
+  checkWhitelistForSettlement,
+  fetchSettlementById,
   loginResident,
   loginUk,
   lookupResidentSettlements,
@@ -20,8 +20,17 @@ import {
   registerUk,
   toUserError,
 } from '../lib/authApi'
+import { readCommunityIdFromUrl, TEST_SOSNA_SETTLEMENT_ID } from '../utils/ukOnboarding'
 import type { SettlementPublic } from '../lib/types'
 import { PhoneField } from '../components/PhoneField'
+import { PdConsentCheckboxes } from '../components/PdConsentCheckboxes'
+import { LegalDocModal } from '../components/LegalDocModal'
+import {
+  NOT_IN_RESIDENT_LIST_MESSAGE,
+  PDN_CONSENT_TEXT,
+  PRIVACY_POLICY_TEXT,
+  USER_AGREEMENT_TEXT,
+} from '../utils/legalTexts'
 import {
   formatPhoneDisplay,
   isStrongEnoughPassword,
@@ -31,20 +40,14 @@ import {
 } from '../utils/validation'
 
 type RoleTab = 'resident' | 'uk'
-type ResidentView = 'login' | 'activate' | 'missing' | 'invite-missing'
+type ResidentSubTab = 'login' | 'register'
 type UkView = 'login' | 'register' | 'recover'
 
 const TEST_RESIDENT_PHONE = '+7 (999) 123-45-67'
 const TEST_RESIDENT_PASSWORD = '123456'
 const TEST_UK_EMAIL = 'uk@sosna.ru'
 const TEST_UK_PASSWORD = '123456'
-const TEST_INVITE = 'SOSNA-2026'
 const TEST_NEW_RESIDENT_PHONE = '+7 (999) 765-43-21'
-
-function readInviteFromUrl(): string {
-  const params = new URLSearchParams(window.location.search)
-  return (params.get('invite') ?? '').trim().toUpperCase()
-}
 
 function Field({
   id,
@@ -68,16 +71,16 @@ const inputClass =
 
 export function AuthPage() {
   const [tab, setTab] = useState<RoleTab>('resident')
-  const [residentView, setResidentView] = useState<ResidentView>(
-    readInviteFromUrl() ? 'invite-missing' : 'login',
-  )
+  const [residentSubTab, setResidentSubTab] = useState<ResidentSubTab>('login')
   const [ukView, setUkView] = useState<UkView>('login')
-  const [inviteInput, setInviteInput] = useState(readInviteFromUrl())
   const [settlement, setSettlement] = useState<SettlementPublic | null>(null)
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [passwordRepeat, setPasswordRepeat] = useState('')
-  const [consent, setConsent] = useState(false)
+  const [consentPdn, setConsentPdn] = useState(false)
+  const [acceptPolicy, setAcceptPolicy] = useState(false)
+  const [ukConsentPdn, setUkConsentPdn] = useState(false)
+  const [ukAcceptPolicy, setUkAcceptPolicy] = useState(false)
   const [email, setEmail] = useState('')
   const [secretWord, setSecretWord] = useState('')
   const [error, setError] = useState('')
@@ -85,44 +88,66 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false)
   const [forgotOpen, setForgotOpen] = useState(false)
   const [forgotContacts, setForgotContacts] = useState<string[]>([])
-  const [missingContacts, setMissingContacts] = useState('')
-  const [whitelistName, setWhitelistName] = useState('')
-  const [legalOpen, setLegalOpen] = useState<'privacy' | 'terms' | null>(null)
+  const [legalOpen, setLegalOpen] = useState<'pdn-consent' | 'privacy-terms' | null>(null)
 
-  const inviteFromUrl = useMemo(() => readInviteFromUrl(), [])
+  const residentRegisterReady =
+    consentPdn &&
+    acceptPolicy &&
+    isValidPhone(phone) &&
+    isStrongEnoughPassword(password) &&
+    password === passwordRepeat
+
+  const ukRegisterReady =
+    ukConsentPdn &&
+    ukAcceptPolicy &&
+    sanitizeText(email).length > 0 &&
+    isStrongEnoughPassword(password) &&
+    password === passwordRepeat &&
+    sanitizeText(secretWord).length >= 3
 
   useEffect(() => {
-    if (!inviteFromUrl) return
-    void resolveInvite(inviteFromUrl)
-    // Invite is read once from the landing URL.
+    const communityId = readCommunityIdFromUrl()
+    if (communityId) void openCommunityLink(communityId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inviteFromUrl])
+  }, [])
 
-  async function resolveInvite(code: string) {
+  async function openCommunityLink(communityId: string) {
     setError('')
     setInfo('')
     setBusy(true)
     try {
-      const found = await fetchSettlementByInvite(code)
+      const found = await fetchSettlementById(communityId)
       if (!found) {
-        setSettlement(null)
-        setResidentView('invite-missing')
+        setError('Ссылка на сообщество недействительна')
+        setResidentSubTab('login')
         return
       }
       setSettlement(found)
-      setResidentView('activate')
+      setTab('resident')
+      setResidentSubTab('register')
+      setInfo(`Регистрация в сообществе «${found.name}»`)
     } catch (err) {
-      setSettlement(null)
-      setResidentView('invite-missing')
-      setError(toUserError(err, 'Ошибка проверки кода доступа'))
+      setError(toUserError(err, 'Не удалось открыть ссылку'))
     } finally {
       setBusy(false)
     }
   }
 
+  async function resolveSettlementIdForPhone(): Promise<string | null> {
+    if (settlement?.id) return settlement.id
+    const hits = await lookupResidentSettlements(phone)
+    if (hits.length === 0) return null
+    if (hits.length > 1) {
+      throw new Error('Номер указан в нескольких сообществах. Обратитесь в УК.')
+    }
+    const pub = await fetchSettlementById(hits[0].settlement_id)
+    if (pub) setSettlement(pub)
+    return hits[0].settlement_id
+  }
+
   function fillResident() {
     setTab('resident')
-    setResidentView('login')
+    setResidentSubTab('login')
     setPhone(TEST_RESIDENT_PHONE)
     setPassword(TEST_RESIDENT_PASSWORD)
     setError('')
@@ -162,11 +187,10 @@ export function AuthPage() {
     }
   }
 
-  function fillInvite() {
+  function openTestActivate() {
     setTab('resident')
-    setInviteInput(TEST_INVITE)
     setPhone(TEST_NEW_RESIDENT_PHONE)
-    void resolveInvite(TEST_INVITE)
+    void openCommunityLink(TEST_SOSNA_SETTLEMENT_ID)
   }
 
   async function onResidentLogin(event: FormEvent) {
@@ -187,43 +211,10 @@ export function AuthPage() {
     }
   }
 
-  async function onCheckPhone(event: FormEvent) {
+  async function onResidentRegister(event: FormEvent) {
     event.preventDefault()
     setError('')
-    if (!settlement) {
-      setError('Сначала укажите код доступа')
-      return
-    }
-    if (!isValidPhone(phone)) {
-      setError('Укажите корректный телефон')
-      return
-    }
-    setBusy(true)
-    try {
-      const result = await checkWhitelist(settlement.invite_code, phone)
-      if (!result.found) {
-        setMissingContacts(result.uk_contacts || settlement.uk_contacts)
-        setResidentView('missing')
-        return
-      }
-      if (result.is_activated) {
-        setResidentView('login')
-        setInfo('Этот телефон уже активирован. Войдите с паролем.')
-        return
-      }
-      setWhitelistName(result.full_name || '')
-      setInfo(`Телефон найден${result.unit ? `, участок №${result.unit}` : ''}. Задайте пароль.`)
-    } catch (err) {
-      setError(toUserError(err, 'Ошибка проверки'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function onActivate(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    if (!settlement) return
+    setInfo('')
     if (!isValidPhone(phone)) {
       setError('Укажите корректный телефон')
       return
@@ -232,21 +223,30 @@ export function AuthPage() {
       setError('Пароль не короче 6 символов и должен совпадать в обоих полях')
       return
     }
-    if (!consent) {
-      setError('Нужно согласие на обработку персональных данных')
+    if (!consentPdn || !acceptPolicy) {
+      setError('Отметьте оба согласия для продолжения регистрации')
       return
     }
     setBusy(true)
     try {
-      const check = await checkWhitelist(settlement.invite_code, phone)
-      if (!check.found) {
-        setMissingContacts(check.uk_contacts || settlement.uk_contacts)
-        setResidentView('missing')
+      const settlementId = await resolveSettlementIdForPhone()
+      if (!settlementId) {
+        setError(NOT_IN_RESIDENT_LIST_MESSAGE)
         return
       }
-      await activateResident(settlement.invite_code, phone, password, consent)
+      const check = await checkWhitelistForSettlement(settlementId, phone)
+      if (!check.found) {
+        setError(NOT_IN_RESIDENT_LIST_MESSAGE)
+        return
+      }
+      if (check.is_activated) {
+        setResidentSubTab('login')
+        setInfo('Этот телефон уже зарегистрирован. Войдите с паролем.')
+        return
+      }
+      await activateResidentForSettlement(settlementId, phone, password, true)
     } catch (err) {
-      setError(toUserError(err, 'Не удалось активировать'))
+      setError(toUserError(err, 'Не удалось зарегистрироваться'))
     } finally {
       setBusy(false)
     }
@@ -268,12 +268,8 @@ export function AuthPage() {
   async function onUkRegister(event: FormEvent) {
     event.preventDefault()
     setError('')
-    if (!isStrongEnoughPassword(password) || password !== passwordRepeat) {
-      setError('Пароль не короче 6 символов и должен совпадать в обоих полях')
-      return
-    }
-    if (sanitizeText(secretWord).length < 3) {
-      setError('Укажите кодовое слово')
+    if (!ukRegisterReady) {
+      setError('Заполните все поля и отметьте оба согласия')
       return
     }
     setBusy(true)
@@ -382,227 +378,131 @@ export function AuthPage() {
             </div>
 
             <section className="rounded-3xl border border-pine-100 bg-white p-5 shadow-sm sm:p-6">
-              {tab === 'resident' && residentView === 'login' && (
-                <form name="resident-login" onSubmit={onResidentLogin} className="space-y-4">
-                  <h2 className="text-xl font-semibold text-pine-900">Вход жителя</h2>
-                  <PhoneField id="resident-phone" value={phone} onChange={setPhone} label="Телефон" />
-                  <Field id="resident-password" label="Пароль">
-                    <input
-                      id="resident-password"
-                      name="password"
-                      type="password"
-                      autoComplete="current-password"
-                      required
-                      maxLength={64}
-                      placeholder="Минимум 6 символов"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      className={inputClass}
-                    />
-                  </Field>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
-                  >
-                    {busy ? 'Отправка...' : 'Войти'}
-                  </button>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => void openForgot()}>
-                      Забыли пароль?
+              {tab === 'resident' && (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-semibold text-pine-900">Житель</h2>
+                  {settlement && residentSubTab === 'register' && (
+                    <p className="rounded-xl bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800">
+                      Сообщество «{settlement.name}»
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 rounded-xl bg-stone-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResidentSubTab('login')
+                        setError('')
+                      }}
+                      className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                        residentSubTab === 'login' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
+                      }`}
+                    >
+                      Вход
                     </button>
                     <button
                       type="button"
-                      className="min-h-11 text-pine-700 underline"
                       onClick={() => {
-                        setResidentView(settlement ? 'activate' : 'invite-missing')
-                        if (!settlement && inviteInput) void resolveInvite(inviteInput)
+                        setResidentSubTab('register')
+                        setError('')
                       }}
+                      className={`rounded-lg px-3 py-2 text-sm font-medium ${
+                        residentSubTab === 'register' ? 'bg-white text-pine-900 shadow-sm' : 'text-stone-600'
+                      }`}
                     >
-                      Есть код доступа
+                      Регистрация
                     </button>
                   </div>
-                </form>
-              )}
 
-              {tab === 'resident' && residentView === 'activate' && settlement && (
-                <div className="space-y-4">
-                  <p className="rounded-xl bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800">
-                    Подключение к КП «{settlement.name}»
-                  </p>
-                  <form name="resident-check-phone" onSubmit={onCheckPhone} className="space-y-4">
-                    <PhoneField
-                      id="activate-phone"
-                      value={phone}
-                      onChange={setPhone}
-                      label="Телефон из списка УК"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="w-full rounded-xl border border-pine-700 px-4 py-3 font-medium text-pine-800 disabled:opacity-60"
-                    >
-                      {busy ? 'Отправка...' : 'Проверить телефон'}
-                    </button>
-                  </form>
-                  <form name="resident-activate" onSubmit={onActivate} className="space-y-4">
-                    {whitelistName && (
-                      <p className="text-sm text-stone-600">Житель: {whitelistName}</p>
-                    )}
-                    <Field id="activate-password" label="Пароль">
-                      <input
-                        id="activate-password"
-                        name="new-password"
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        maxLength={64}
-                        placeholder="Минимум 6 символов"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        className={inputClass}
-                      />
-                    </Field>
-                    <Field id="activate-password-repeat" label="Пароль ещё раз">
-                      <input
-                        id="activate-password-repeat"
-                        name="new-password-repeat"
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        maxLength={64}
-                        placeholder="Минимум 6 символов"
-                        value={passwordRepeat}
-                        onChange={(event) => setPasswordRepeat(event.target.value)}
-                        className={inputClass}
-                      />
-                    </Field>
-                    <label className="flex items-start gap-2 text-sm text-stone-700">
-                      <input
-                        type="checkbox"
-                        name="pdn-consent"
-                        checked={consent}
-                        onChange={(event) => setConsent(event.target.checked)}
-                        className="mt-1"
-                        required
-                      />
-                      <span>
-                        Даю согласие на обработку персональных данных (152-ФЗ), ознакомлен с{' '}
-                        <button
-                          type="button"
-                          className="text-pine-700 underline"
-                          onClick={() => setLegalOpen('privacy')}
-                        >
-                          политикой конфиденциальности
-                        </button>{' '}
-                        и{' '}
-                        <button
-                          type="button"
-                          className="text-pine-700 underline"
-                          onClick={() => setLegalOpen('terms')}
-                        >
-                          пользовательским соглашением
-                        </button>
-                        .
-                      </span>
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
-                    >
-                      {busy ? 'Отправка...' : 'Активировать аккаунт'}
-                    </button>
-                  </form>
-                  <button
-                    type="button"
-                    className="min-h-11 text-sm text-pine-700 underline"
-                    onClick={() => setResidentView('login')}
-                  >
-                    Уже есть пароль — войти
-                  </button>
-                </div>
-              )}
-
-              {tab === 'resident' && residentView === 'missing' && (
-                <div className="space-y-4">
-                  <h2 className="text-xl font-semibold text-pine-900">Вас нет в списке</h2>
-                  <p className="text-stone-600">
-                    Телефон {phone || '—'} не найден в белом списке
-                    {settlement ? ` КП «${settlement.name}»` : ''}. Позвоните в УК, чтобы вас добавили.
-                  </p>
-                  {missingContacts && (
-                    <a
-                      href={`tel:${missingContacts.replace(/[^\d+]/g, '')}`}
-                      className="flex items-center gap-2 rounded-xl bg-pine-50 px-3 py-3 font-medium text-pine-800"
-                    >
-                      <Phone className="h-4 w-4" aria-hidden />
-                      {missingContacts}
-                    </a>
+                  {residentSubTab === 'login' && (
+                    <form name="resident-login" onSubmit={onResidentLogin} className="space-y-4">
+                      <PhoneField id="resident-phone" value={phone} onChange={setPhone} label="Телефон *" />
+                      <Field id="resident-password" label="Пароль *">
+                        <input
+                          id="resident-password"
+                          name="password"
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                          maxLength={64}
+                          placeholder="Минимум 6 символов"
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                          className={inputClass}
+                        />
+                      </Field>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
+                      >
+                        {busy ? 'Отправка...' : 'Войти'}
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 text-sm text-pine-700 underline"
+                        onClick={() => void openForgot()}
+                      >
+                        Забыли пароль?
+                      </button>
+                    </form>
                   )}
-                  <button
-                    type="button"
-                    className="min-h-11 text-sm text-pine-700 underline"
-                    onClick={() => setResidentView('activate')}
-                  >
-                    Проверить другой номер
-                  </button>
-                </div>
-              )}
 
-              {tab === 'resident' && (residentView === 'invite-missing' || (residentView === 'activate' && !settlement)) && (
-                <form
-                  name="resident-invite"
-                  className="space-y-4"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    void resolveInvite(inviteInput)
-                  }}
-                >
-                  <h2 className="text-xl font-semibold text-pine-900">
-                    {error
-                      ? 'Не удалось открыть приглашение'
-                      : residentView === 'invite-missing' && inviteInput
-                        ? 'Территория не найдена'
-                        : 'Код доступа'}
-                  </h2>
-                  <p className="text-sm text-stone-600">
-                    Откройте ссылку вида <code>?invite=SOSNA-2026</code> или введите код вручную.
-                  </p>
-                  <Field id="invite-code" label="Код доступа">
-                    <input
-                      id="invite-code"
-                      name="invite"
-                      autoComplete="off"
-                      maxLength={30}
-                      placeholder="Например: SOSNA-2026"
-                      value={inviteInput}
-                      onChange={(event) => setInviteInput(event.target.value.toUpperCase())}
-                      className={inputClass}
-                      required
-                    />
-                  </Field>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
-                  >
-                    {busy ? 'Отправка...' : 'Продолжить'}
-                  </button>
-                  <button
-                    type="button"
-                    className="min-h-11 text-sm text-pine-700 underline"
-                    onClick={() => setResidentView('login')}
-                  >
-                    Назад ко входу
-                  </button>
-                </form>
+                  {residentSubTab === 'register' && (
+                    <form name="resident-register" onSubmit={onResidentRegister} className="space-y-4">
+                      <PhoneField id="register-phone" value={phone} onChange={setPhone} label="Телефон *" />
+                      <Field id="register-password" label="Придумайте пароль *">
+                        <input
+                          id="register-password"
+                          name="new-password"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                          maxLength={64}
+                          placeholder="Минимум 6 символов"
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                          className={inputClass}
+                        />
+                      </Field>
+                      <Field id="register-password-repeat" label="Повторите пароль *">
+                        <input
+                          id="register-password-repeat"
+                          name="new-password-repeat"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                          maxLength={64}
+                          placeholder="Минимум 6 символов"
+                          value={passwordRepeat}
+                          onChange={(event) => setPasswordRepeat(event.target.value)}
+                          className={inputClass}
+                        />
+                      </Field>
+                      <PdConsentCheckboxes
+                        idPrefix="resident-reg"
+                        consentPdn={consentPdn}
+                        onConsentPdnChange={setConsentPdn}
+                        acceptPolicy={acceptPolicy}
+                        onAcceptPolicyChange={setAcceptPolicy}
+                        onOpenPdnConsent={() => setLegalOpen('pdn-consent')}
+                        onOpenPrivacyTerms={() => setLegalOpen('privacy-terms')}
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy || !residentRegisterReady}
+                        className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
+                      >
+                        {busy ? 'Отправка...' : 'Зарегистрироваться'}
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
 
               {tab === 'uk' && ukView === 'login' && (
                 <form name="uk-login" onSubmit={onUkLogin} className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Вход УК</h2>
-                  <Field id="uk-email" label="Email">
+                  <Field id="uk-email" label="Email *">
                     <input
                       id="uk-email"
                       name="username"
@@ -616,7 +516,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-password" label="Пароль">
+                  <Field id="uk-password" label="Пароль *">
                     <input
                       id="uk-password"
                       name="password"
@@ -651,7 +551,7 @@ export function AuthPage() {
               {tab === 'uk' && ukView === 'register' && (
                 <form name="uk-register" onSubmit={onUkRegister} className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Регистрация УК</h2>
-                  <Field id="uk-reg-email" label="Email">
+                  <Field id="uk-reg-email" label="Email *">
                     <input
                       id="uk-reg-email"
                       name="username"
@@ -665,7 +565,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-reg-password" label="Пароль">
+                  <Field id="uk-reg-password" label="Пароль *">
                     <input
                       id="uk-reg-password"
                       name="new-password"
@@ -679,7 +579,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-reg-password-repeat" label="Пароль ещё раз">
+                  <Field id="uk-reg-password-repeat" label="Пароль ещё раз *">
                     <input
                       id="uk-reg-password-repeat"
                       name="new-password-repeat"
@@ -693,7 +593,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-secret" label="Кодовое слово">
+                  <Field id="uk-secret" label="Кодовое слово *">
                     <input
                       id="uk-secret"
                       name="secret-word"
@@ -707,12 +607,21 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
+                  <PdConsentCheckboxes
+                    idPrefix="uk-reg"
+                    consentPdn={ukConsentPdn}
+                    onConsentPdnChange={setUkConsentPdn}
+                    acceptPolicy={ukAcceptPolicy}
+                    onAcceptPolicyChange={setUkAcceptPolicy}
+                    onOpenPdnConsent={() => setLegalOpen('pdn-consent')}
+                    onOpenPrivacyTerms={() => setLegalOpen('privacy-terms')}
+                  />
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || !ukRegisterReady}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    {busy ? 'Отправка...' : 'Создать аккаунт'}
+                    {busy ? 'Отправка...' : 'Зарегистрироваться'}
                   </button>
                   <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => setUkView('login')}>
                     Уже есть аккаунт
@@ -723,7 +632,7 @@ export function AuthPage() {
               {tab === 'uk' && ukView === 'recover' && (
                 <form name="uk-recover" onSubmit={onUkRecover} className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Восстановление пароля УК</h2>
-                  <Field id="uk-rec-email" label="Email">
+                  <Field id="uk-rec-email" label="Email *">
                     <input
                       id="uk-rec-email"
                       name="username"
@@ -737,7 +646,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-rec-secret" label="Кодовое слово">
+                  <Field id="uk-rec-secret" label="Кодовое слово *">
                     <input
                       id="uk-rec-secret"
                       name="secret-word"
@@ -751,7 +660,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-rec-password" label="Новый пароль">
+                  <Field id="uk-rec-password" label="Новый пароль *">
                     <input
                       id="uk-rec-password"
                       name="new-password"
@@ -765,7 +674,7 @@ export function AuthPage() {
                       className={inputClass}
                     />
                   </Field>
-                  <Field id="uk-rec-password-repeat" label="Новый пароль ещё раз">
+                  <Field id="uk-rec-password-repeat" label="Повторите пароль *">
                     <input
                       id="uk-rec-password-repeat"
                       name="new-password-repeat"
@@ -794,9 +703,6 @@ export function AuthPage() {
 
               {error && <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
               {info && <p className="mt-4 rounded-xl bg-pine-50 px-3 py-2 text-sm text-pine-800">{info}</p>}
-              {inviteFromUrl && tab === 'resident' && settlement && residentView === 'login' && (
-                <p className="mt-3 text-xs text-stone-500">Код доступа из ссылки: {inviteFromUrl}</p>
-              )}
             </section>
 
             <section className="rounded-3xl border border-dashed border-pine-300 bg-white/80 p-5">
@@ -807,7 +713,7 @@ export function AuthPage() {
               <ul className="mt-3 space-y-1 text-sm text-stone-600">
                 <li>УК: {TEST_UK_EMAIL} / {TEST_UK_PASSWORD}</li>
                 <li>Житель уч. №42: {TEST_RESIDENT_PHONE} / {TEST_RESIDENT_PASSWORD}</li>
-                <li>Код доступа: {TEST_INVITE}, новый житель {formatPhoneDisplay('+79997654321')}</li>
+                <li>Новый житель (регистрация): {formatPhoneDisplay('+79997654321')}</li>
                 <li>Кодовое слово УК для восстановления: СОСНА</li>
               </ul>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -843,11 +749,11 @@ export function AuthPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={fillInvite}
+                  onClick={openTestActivate}
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-pine-100 px-3 py-2 text-sm font-medium text-pine-800 sm:col-span-2"
                 >
                   <ClipboardCopy className="h-4 w-4" aria-hidden />
-                  Открыть ссылку с кодом доступа
+                  Открыть регистрацию (тест)
                 </button>
               </div>
             </section>
@@ -855,24 +761,18 @@ export function AuthPage() {
         </main>
       </div>
 
-      {legalOpen && (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-          <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-3xl bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-lg font-semibold text-pine-900">
-                {legalOpen === 'privacy' ? 'Политика конфиденциальности' : 'Пользовательское соглашение'}
-              </h2>
-              <button type="button" onClick={() => setLegalOpen(null)} aria-label="Закрыть">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <p className="mt-3 text-sm text-stone-600">
-              {legalOpen === 'privacy'
-                ? 'УК на территории — оператор персональных данных. Наш сервис обрабатывает телефон, ФИО, участок и госномер только для доступа, пропусков и заявок. Данные одной территории не передаются жителям другой.'
-                : 'Житель получает доступ после сверки телефона с белым списком УК. Запрещено передавать пароль третьим лицам. УК отвечает за актуальность whitelist и контакты для сброса доступа.'}
-            </p>
-          </div>
-        </div>
+      {legalOpen === 'pdn-consent' && (
+        <LegalDocModal title="Согласие на обработку персональных данных" onClose={() => setLegalOpen(null)}>
+          {PDN_CONSENT_TEXT}
+        </LegalDocModal>
+      )}
+      {legalOpen === 'privacy-terms' && (
+        <LegalDocModal
+          title="Политика конфиденциальности и пользовательское соглашение"
+          onClose={() => setLegalOpen(null)}
+        >
+          {`${PRIVACY_POLICY_TEXT}\n\n${USER_AGREEMENT_TEXT}`}
+        </LegalDocModal>
       )}
 
       {forgotOpen && (
@@ -898,8 +798,7 @@ export function AuthPage() {
               </button>
             </div>
             <p className="mt-3 text-sm text-stone-600">
-              Пароль жителя сбрасывает УК. Позвоните диспетчеру — после сброса задайте новый пароль по ссылке с
-              кодом доступа.
+              Пароль жителя сбрасывает УК. Позвоните диспетчеру — после сброса зарегистрируйтесь снова во вкладке «Регистрация».
             </p>
             {forgotContacts.length > 0 ? (
               <ul className="mt-3 space-y-2">
@@ -917,7 +816,7 @@ export function AuthPage() {
               </ul>
             ) : (
               <p className="mt-3 text-sm text-stone-600">
-                Контакты УК указаны в приглашении на территорию. Для тестового КП: +7 (495) 000-11-22.
+                Укажите телефон во вкладке «Вход» — подтянем контакты УК. Для теста: +7 (495) 000-11-22.
               </p>
             )}
           </div>

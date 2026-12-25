@@ -23,7 +23,7 @@ export function ensureAppHash(defaultRoute: AppHashRoute) {
 export type UkTab = 'kpp' | 'passes' | 'residents' | 'news' | 'tickets'
 
 export type UkNavOptions = {
-  passSubTab?: 'today' | 'all'
+  passSubTab?: 'today' | 'all' | 'permanent'
   ticketFilter?: 'all' | 'new' | 'in_progress' | 'done'
 }
 

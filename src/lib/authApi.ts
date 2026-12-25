@@ -17,16 +17,27 @@ function rpcError(error: { message?: string; details?: string } | null, fallback
 export async function fetchSettlementByInvite(invite: string): Promise<SettlementPublic | null> {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_settlement_by_invite', { p_invite: invite })
-  if (error) rpcError(error, 'Не удалось проверить код доступа')
+  if (error) rpcError(error, 'Не удалось открыть ссылку')
   const row = Array.isArray(data) ? data[0] : data
   if (!row) return null
-  return row as SettlementPublic
+  const r = row as { id: string; name: string; uk_contacts: string; invite_code?: string }
+  return { id: r.id, name: r.name, uk_contacts: r.uk_contacts, invite_code: r.invite_code ?? '' }
 }
 
-export async function checkWhitelist(invite: string, phone: string) {
+export async function fetchSettlementById(settlementId: string): Promise<SettlementPublic | null> {
   const supabase = requireSupabase()
-  const { data, error } = await supabase.rpc('check_whitelist_for_invite', {
-    p_invite: invite,
+  const { data, error } = await supabase.rpc('get_settlement_by_id', { p_id: settlementId })
+  if (error) rpcError(error, 'Не удалось открыть ссылку')
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) return null
+  const r = row as { id: string; name: string; uk_contacts: string }
+  return { id: r.id, name: r.name, uk_contacts: r.uk_contacts, invite_code: '' }
+}
+
+export async function checkWhitelistForSettlement(settlementId: string, phone: string) {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('check_whitelist_for_settlement', {
+    p_settlement_id: settlementId,
     p_phone: phone,
   })
   if (error) rpcError(error, 'Не удалось проверить телефон')
@@ -45,7 +56,7 @@ export async function checkWhitelist(invite: string, phone: string) {
 export async function lookupResidentSettlements(phone: string): Promise<WhitelistHit[]> {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('lookup_resident_settlements', { p_phone: phone })
-  if (error) rpcError(error, 'Не удалось найти территории')
+  if (error) rpcError(error, 'Не удалось найти сообщества')
   return (data ?? []) as WhitelistHit[]
 }
 
@@ -77,7 +88,7 @@ export async function loginResident(phone: string, password: string) {
   const memberships = await fetchMyResidentSettlements()
   if (memberships.length === 0) {
     await supabase.auth.signOut()
-    throw new Error('Доступ сброшен. Задайте новый пароль по ссылке с кодом доступа.')
+    throw new Error('Доступ сброшен. Задайте новый пароль во вкладке «Регистрация» или обратитесь в УК.')
   }
 }
 
@@ -102,15 +113,15 @@ export async function recoverUk(email: string, secretWord: string, newPassword: 
   if (error) rpcError(error, 'Не удалось восстановить пароль')
 }
 
-export async function activateResident(
-  invite: string,
+export async function activateResidentForSettlement(
+  settlementId: string,
   phone: string,
   password: string,
   consent: boolean,
 ) {
   const supabase = requireSupabase()
-  const { error } = await supabase.rpc('activate_resident_account', {
-    p_invite: invite,
+  const { error } = await supabase.rpc('activate_resident_for_settlement', {
+    p_settlement_id: settlementId,
     p_phone: phone,
     p_password: password,
     p_consent: consent,
@@ -122,7 +133,7 @@ export async function activateResident(
 export async function fetchMyResidentSettlements() {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_my_resident_settlements')
-  if (error) rpcError(error, 'Не удалось загрузить территории жителя')
+  if (error) rpcError(error, 'Не удалось загрузить сообщество жителя')
   return (data ?? []) as Array<{
     settlement_id: string
     settlement_name: string
@@ -136,7 +147,7 @@ export async function fetchMyResidentSettlements() {
 export async function fetchMyUkSettlements() {
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('get_my_uk_settlements')
-  if (error) rpcError(error, 'Не удалось загрузить территории УК')
+  if (error) rpcError(error, 'Не удалось загрузить сообщества УК')
   return (data ?? []) as Array<{
     settlement_id: string
     settlement_name: string

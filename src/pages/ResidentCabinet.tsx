@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { LogOut, Megaphone, Plus, Ticket, Car, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
-import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
+import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyResidentSettlements } from '../lib/authApi'
 import {
   addVehicle,
@@ -35,6 +35,7 @@ import {
   addIsoDays,
   formatPassSchedule,
   isPassRelevantForHome,
+  passEndDate,
 } from '../utils/passDisplay'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatNewsDateTime, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
@@ -56,7 +57,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   const [loading, setLoading] = useState(true)
 
   const selected = rows.find((row) => row.settlement_id === selectedId) ?? null
-  const needsPick = rows.length > 1 && !selected
+  const multipleCommunities = rows.length > 1
 
   useEffect(() => {
     void fetchMyResidentSettlements()
@@ -65,6 +66,10 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
         if (data.length === 1) {
           setSelectedId(data[0].settlement_id)
           writeResidentSettlementId(data[0].settlement_id)
+        } else if (data.length > 1) {
+          setSelectedId(null)
+          clearResidentSettlementId()
+          setError('Номер привязан к нескольким сообществам. Обратитесь в УК для уточнения.')
         } else if (selectedId && !data.some((row) => row.settlement_id === selectedId)) {
           setSelectedId(null)
         }
@@ -87,11 +92,6 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
     writeAppHash(residentHashFromTab(next))
   }
 
-  function selectSettlement(id: string) {
-    writeResidentSettlementId(id)
-    setSelectedId(id)
-  }
-
   useEffect(() => {
     if (!selected) return
     if (tab === 'tickets') {
@@ -111,7 +111,9 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       <header className="border-b border-pine-100 bg-white">
         <div className="mx-auto flex max-w-lg items-start justify-between gap-3 px-4 py-4">
           <div>
-            <p className="text-lg font-semibold text-pine-900">{selected ? `КП «${selected.settlement_name}»` : 'Кабинет жителя'}</p>
+            <p className="text-lg font-semibold text-pine-900">
+              {selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
+            </p>
             {selected && <p className="text-base text-stone-600">Участок №{selected.unit}</p>}
           </div>
           <button
@@ -129,28 +131,17 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
         {loading && <p>Загрузка…</p>}
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
 
-        {needsPick && (
+        {multipleCommunities && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h1 className="text-2xl font-semibold text-pine-900">На какую территорию войти?</h1>
-            <div className="mt-4 grid gap-3">
-              {rows.map((row) => (
-                <button
-                  key={row.settlement_id}
-                  type="button"
-                  onClick={() => selectSettlement(row.settlement_id)}
-                  className="rounded-2xl border border-pine-200 px-4 py-4 text-left"
-                >
-                  <span className="text-lg font-medium">{row.settlement_name}</span>
-                  <span className="mt-1 block text-stone-600">Участок №{row.unit}</span>
-                </button>
-              ))}
-            </div>
+            <p className="text-stone-700">Номер привязан к нескольким сообществам. Обратитесь в УК.</p>
           </section>
         )}
 
-        {selected && tab === 'passes' && <PassesTab membership={selected} onAllNews={() => goTab('news')} />}
-        {selected && tab === 'news' && <NewsTab settlementId={selected.settlement_id} />}
-        {selected && tab === 'tickets' && <TicketsTab membership={selected} />}
+        {selected && !multipleCommunities && tab === 'passes' && (
+          <PassesTab membership={selected} onAllNews={() => goTab('news')} />
+        )}
+        {selected && !multipleCommunities && tab === 'news' && <NewsTab settlementId={selected.settlement_id} />}
+        {selected && !multipleCommunities && tab === 'tickets' && <TicketsTab membership={selected} />}
       </main>
 
       {selected && (
@@ -253,8 +244,7 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
         <h2 className="text-lg font-semibold text-pine-900">Мои пропуска</h2>
         {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
         {homePasses.map((pass) => {
-          const badge = passStatusLabel(pass.status)
-          const canManage = pass.status === 'active'
+          const canManage = passEndDate(pass) >= today
           return (
             <article key={pass.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
               {canManage && (
@@ -281,13 +271,10 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
                   )}
                 </div>
               )}
-              <div className="flex items-start justify-between gap-2 pr-10">
-                <div>
-                  <p className="text-lg font-semibold">{pass.is_taxi_or_courier ? 'Такси / Курьер' : pass.plate_number}</p>
-                  <p className="text-stone-600">{formatPassSchedule(pass)}</p>
-                  {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
-                </div>
-                <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+              <div className="pr-10">
+                <p className="text-lg font-semibold">{pass.is_taxi_or_courier ? 'Такси / Курьер' : pass.plate_number}</p>
+                <p className="text-stone-600">{formatPassSchedule(pass)}</p>
+                {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
               </div>
             </article>
           )

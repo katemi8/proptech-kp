@@ -4,12 +4,11 @@ import { buildResidentChatInviteText, markInviteCopied } from '../utils/ukOnboar
 type ResidentInviteCardProps = {
   settlementId: string
   settlementName: string
-  inviteCode: string
   onCopied?: () => void
 }
 
-export function ResidentInviteCard({ settlementId, settlementName, inviteCode, onCopied }: ResidentInviteCardProps) {
-  const text = buildResidentChatInviteText(settlementName, inviteCode)
+export function ResidentInviteCard({ settlementId, settlementName, onCopied }: ResidentInviteCardProps) {
+  const text = buildResidentChatInviteText(settlementName, settlementId)
 
   async function copyInvite() {
     await navigator.clipboard.writeText(text)
@@ -20,7 +19,9 @@ export function ResidentInviteCard({ settlementId, settlementName, inviteCode, o
   return (
     <div className="rounded-2xl border border-pine-100 bg-pine-50/60 p-4">
       <h3 className="text-base font-semibold text-pine-900">Приглашение в общий чат</h3>
-      <p className="mt-1 text-sm text-stone-600">Готовый текст для WhatsApp или Telegram — с названием территории, кодом доступа и ссылкой.</p>
+      <p className="mt-1 text-sm text-stone-600">
+        Готовый текст для WhatsApp или Telegram — с названием сообщества и ссылкой на сервис (без паролей и кодов).
+      </p>
       <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-white p-3 text-xs text-stone-700">{text}</pre>
       <button
         type="button"
