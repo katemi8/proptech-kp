@@ -39,13 +39,17 @@ import {
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatNewsDateTime, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
-const SETTLEMENT_KEY = 'proptech.settlementId'
+import {
+  clearResidentSettlementId,
+  readResidentSettlementId,
+  writeResidentSettlementId,
+} from '../utils/settlementStorage'
 
 type Membership = Awaited<ReturnType<typeof fetchMyResidentSettlements>>[number]
 
 export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [rows, setRows] = useState<Membership[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
+  const [selectedId, setSelectedId] = useState<string | null>(() => readResidentSettlementId())
   const [tab, setTab] = useState<ResidentTab>(() => residentTabFromHash(parseAppHash()))
   const [ticketsTabDot, setTicketsTabDot] = useState(false)
   const [error, setError] = useState('')
@@ -60,7 +64,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
         setRows(data)
         if (data.length === 1) {
           setSelectedId(data[0].settlement_id)
-          localStorage.setItem(SETTLEMENT_KEY, data[0].settlement_id)
+          writeResidentSettlementId(data[0].settlement_id)
         } else if (selectedId && !data.some((row) => row.settlement_id === selectedId)) {
           setSelectedId(null)
         }
@@ -84,7 +88,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   }
 
   function selectSettlement(id: string) {
-    localStorage.setItem(SETTLEMENT_KEY, id)
+    writeResidentSettlementId(id)
     setSelectedId(id)
   }
 
@@ -815,6 +819,6 @@ function TicketModal({
 }
 
 export async function residentLogout() {
-  localStorage.removeItem(SETTLEMENT_KEY)
+  clearResidentSettlementId()
   await requireSupabase().auth.signOut()
 }

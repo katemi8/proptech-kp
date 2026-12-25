@@ -83,14 +83,17 @@ import {
   downloadWhitelistSampleCsv,
   showResidentsOnboarding,
 } from '../utils/ukOnboarding'
-
-const SETTLEMENT_KEY = 'proptech.settlementId'
+import {
+  clearUkSettlementId,
+  readUkSettlementId,
+  writeUkSettlementId,
+} from '../utils/settlementStorage'
 
 type UkSettlement = Awaited<ReturnType<typeof fetchMyUkSettlements>>[number]
 
 export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [settlements, setSettlements] = useState<UkSettlement[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
+  const [selectedId, setSelectedId] = useState<string | null>(() => readUkSettlementId())
   const [tab, setTab] = useState<UkTab>(() => ukTabFromHash(parseAppHash()))
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -100,16 +103,53 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
 
+  async function settlementDataScore(settlementId: string): Promise<number> {
+    const [whitelist, news, tickets] = await Promise.all([
+      fetchWhitelist(settlementId),
+      fetchNews(settlementId),
+      fetchTickets(settlementId),
+    ])
+    return whitelist.length + news.length + tickets.length
+  }
+
+  async function resolveUkSettlementId(
+    rows: UkSettlement[],
+    preferId: string | null,
+  ): Promise<string | null> {
+    if (rows.length === 0) return null
+
+    if (preferId && rows.some((row) => row.settlement_id === preferId)) {
+      try {
+        const preferScore = await settlementDataScore(preferId)
+        if (preferScore > 0 || rows.length === 1) return preferId
+      } catch {
+        return preferId
+      }
+    }
+
+    let bestId = rows[0].settlement_id
+    let bestScore = -1
+    for (const row of rows) {
+      try {
+        const score = await settlementDataScore(row.settlement_id)
+        if (score > bestScore) {
+          bestScore = score
+          bestId = row.settlement_id
+        }
+      } catch {
+        /* ignore settlement probe errors */
+      }
+    }
+    return bestId
+  }
+
   async function reloadSettlements(preferId?: string) {
     const rows = await fetchMyUkSettlements()
     setSettlements(rows)
-    const nextId = preferId ?? selectedId
-    if (nextId && rows.some((row) => row.settlement_id === nextId)) {
+    const nextId = await resolveUkSettlementId(rows, preferId ?? selectedId)
+    if (nextId) {
       setSelectedId(nextId)
-      localStorage.setItem(SETTLEMENT_KEY, nextId)
-    } else if (rows[0]) {
-      setSelectedId(rows[0].settlement_id)
-      localStorage.setItem(SETTLEMENT_KEY, rows[0].settlement_id)
+      writeUkSettlementId(nextId)
     } else {
       setSelectedId(null)
     }
@@ -159,7 +199,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               value={selectedId ?? ''}
               onChange={(event) => {
                 setSelectedId(event.target.value)
-                localStorage.setItem(SETTLEMENT_KEY, event.target.value)
+                writeUkSettlementId(event.target.value)
               }}
             >
               {settlements.length === 0 && <option value="">Нет посёлков</option>}
@@ -368,7 +408,7 @@ function KppPanel({
   async function load() {
     setError('')
     try {
-      await expireStalePasses(settlementId)
+      await expireStalePasses(settlementId).catch(() => undefined)
       const [passRows, vehicleRows, whitelistRows] = await Promise.all([
         fetchPasses(settlementId),
         fetchVehicles(settlementId),
@@ -536,7 +576,7 @@ function AllPassesPanel({ settlementId }: { settlementId: string }) {
   async function load() {
     setError('')
     try {
-      await expireStalePasses(settlementId)
+      await expireStalePasses(settlementId).catch(() => undefined)
       const [passRows, whitelistRows] = await Promise.all([fetchPasses(settlementId), fetchWhitelist(settlementId)])
       const guest = passRows
         .filter((pass) => pass.resident_phone !== 'manual-override')
@@ -1431,6 +1471,6 @@ function CloseTicketModal({
 }
 
 export async function ukLogout() {
-  localStorage.removeItem(SETTLEMENT_KEY)
+  clearUkSettlementId()
   await requireSupabase().auth.signOut()
 }
