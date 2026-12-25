@@ -40,6 +40,7 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { MobileBottomNav } from '../components/MobileBottomNav'
 import { PageLoader } from '../components/PageLoader'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
@@ -201,9 +202,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   }
 
   return (
-    <div className="min-h-svh bg-sand-50">
+    <div
+      className={`min-h-svh max-w-[100vw] overflow-x-hidden bg-sand-50 ${
+        selected ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0' : ''
+      }`}
+    >
       <header className="border-b border-pine-100 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-lg flex-col gap-3 px-4 py-4 lg:max-w-6xl lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2 font-semibold text-pine-900">
             <Building2 className="h-5 w-5" aria-hidden />
             Кабинет УК
@@ -253,7 +258,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto max-w-lg px-4 py-6 lg:max-w-6xl">
         {loading && <PageLoader compact label="Загружаем сообщества…" />}
         {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
         {notice && <div className="mb-4"><SuccessNotice>{notice}</SuccessNotice></div>}
@@ -267,7 +272,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {selected && (
           <>
-            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
+            <div className="mb-4 hidden gap-2 lg:grid lg:grid-cols-5">
               {(
                 [
                   ['kpp', 'Главная', Car],
@@ -323,6 +328,21 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
           </>
         )}
       </main>
+
+      {selected && (
+        <MobileBottomNav
+          className="lg:hidden"
+          activeId={tab}
+          onSelect={(id) => goTab(id as UkTab)}
+          items={[
+            { id: 'kpp', label: 'Главная', icon: Car },
+            { id: 'passes', label: 'Пропуска', icon: List },
+            { id: 'residents', label: 'Жители', icon: Users },
+            { id: 'news', label: 'Новости', icon: Megaphone },
+            { id: 'tickets', label: 'Обращения', icon: ClipboardList },
+          ]}
+        />
+      )}
 
       {createOpen && (
         <CreateSettlementModal

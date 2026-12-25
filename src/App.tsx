@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { PageLoader } from './components/PageLoader'
 import { SetupScreen } from './components/SetupScreen'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { writeAppHash } from './utils/appHash'
 
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })))
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
@@ -38,6 +39,9 @@ export default function App() {
       if (event === 'INITIAL_SESSION') {
         finishBoot(nextSession)
         return
+      }
+      if (event === 'SIGNED_IN' && nextSession) {
+        writeAppHash('home')
       }
       setSession(nextSession)
     })

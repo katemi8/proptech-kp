@@ -19,6 +19,7 @@ import {
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { MobileBottomNav } from '../components/MobileBottomNav'
 import { PageLoader } from '../components/PageLoader'
 import { NewsDetailModal } from '../components/NewsDetailModal'
 import { ResidentNewsCard } from '../components/ResidentNewsCard'
@@ -123,7 +124,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   }, [selected, tab])
 
   return (
-    <div className="min-h-svh bg-sand-50 pb-24">
+    <div className="min-h-svh max-w-[100vw] overflow-x-hidden bg-sand-50 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
       <header className="border-b border-pine-100 bg-white">
         <div className="mx-auto flex max-w-lg items-start justify-between gap-3 px-4 py-4">
           <div>
@@ -164,42 +165,16 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       </main>
 
       {selected && (
-        <nav className="fixed inset-x-0 bottom-0 border-t border-pine-100 bg-white">
-          <div className="mx-auto grid max-w-lg grid-cols-4">
-            {(
-              [
-                ['home', 'Главная', Home],
-                ['passes', 'Пропуска', List],
-                ['news', 'Новости', Megaphone],
-                ['tickets', 'Обращения', Ticket],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => goTab(id)}
-                className={`relative flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${
-                  tab === id ? 'font-semibold text-pine-800' : 'text-stone-500'
-                }`}
-              >
-                <Icon className="h-5 w-5" aria-hidden />
-                {label}
-                {id === 'tickets' && ticketsTabDot && tab !== 'tickets' && (
-                  <span
-                    className="absolute right-[calc(50%-1.75rem)] top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
-                    aria-hidden
-                  />
-                )}
-                {id === 'news' && newsTabDot && tab !== 'news' && (
-                  <span
-                    className="absolute right-[calc(50%-1.75rem)] top-2 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
-                    aria-hidden
-                  />
-                )}
-              </button>
-            ))}
-          </div>
-        </nav>
+        <MobileBottomNav
+          activeId={tab}
+          onSelect={(id) => goTab(id as ResidentTab)}
+          items={[
+            { id: 'home', label: 'Главная', icon: Home },
+            { id: 'passes', label: 'Пропуска', icon: List },
+            { id: 'news', label: 'Новости', icon: Megaphone, badge: newsTabDot && tab !== 'news' },
+            { id: 'tickets', label: 'Обращения', icon: Ticket, badge: ticketsTabDot && tab !== 'tickets' },
+          ]}
+        />
       )}
     </div>
   )

@@ -1,0 +1,59 @@
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+
+export type MobileBottomNavItem = {
+  id: string
+  label: string
+  icon: LucideIcon
+  badge?: boolean
+}
+
+export function MobileBottomNav({
+  items,
+  activeId,
+  onSelect,
+  footer,
+  className = '',
+}: {
+  items: MobileBottomNavItem[]
+  activeId: string
+  onSelect: (id: string) => void
+  footer?: ReactNode
+  className?: string
+}) {
+  return (
+    <nav
+      className={`fixed inset-x-0 bottom-0 z-20 border-t border-pine-100 bg-white/95 backdrop-blur-sm pb-[max(0.25rem,env(safe-area-inset-bottom))] ${className}`.trim()}
+      aria-label="Разделы"
+    >
+      <div
+        className="mx-auto grid w-full max-w-lg"
+        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      >
+        {items.map(({ id, label, icon: Icon, badge }) => {
+          const active = activeId === id
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelect(id)}
+              className={`relative flex min-h-[3.25rem] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 ${
+                active ? 'font-semibold text-pine-800' : 'text-stone-500'
+              }`}
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden />
+              <span className="w-full text-center text-[10px] leading-tight sm:text-xs">{label}</span>
+              {badge && !active && (
+                <span
+                  className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white sm:right-2"
+                  aria-hidden
+                />
+              )}
+            </button>
+          )
+        })}
+      </div>
+      {footer}
+    </nav>
+  )
+}
