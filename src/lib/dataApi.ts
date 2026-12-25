@@ -112,6 +112,18 @@ export async function createSettlement(name: string, ukContacts: string) {
   throw new Error('Не удалось создать сообщество')
 }
 
+export async function updateSettlement(settlementId: string, name: string, ukContacts: string) {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase
+    .from('settlements')
+    .update({ name, uk_contacts: ukContacts })
+    .eq('id', settlementId)
+    .select('id')
+    .single()
+  if (error) fail(error, 'Не удалось обновить сообщество')
+  if (!data) throw new Error('Не удалось обновить сообщество')
+}
+
 export async function deleteSettlement(settlementId: string) {
   const supabase = requireSupabase()
   const { error } = await supabase.rpc('delete_uk_settlement', { p_settlement_id: settlementId })

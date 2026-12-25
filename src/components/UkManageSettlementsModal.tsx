@@ -1,18 +1,22 @@
-import { Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Modal } from './ui'
 import { deleteSettlement, fetchWhitelist } from '../lib/dataApi'
 import { InlineDeleteConfirm } from './InlineDeleteConfirm'
 import type { UkWorkspaceOption } from './UkWorkspaceSwitcher'
 
-type SettlementRow = UkWorkspaceOption & { residentCount: number | null }
+export type UkManageSettlementRow = UkWorkspaceOption & {
+  uk_contacts: string
+  residentCount: number | null
+}
 
 type UkManageSettlementsModalProps = {
-  settlements: UkWorkspaceOption[]
+  settlements: Array<UkWorkspaceOption & { uk_contacts: string }>
   selectedId: string | null
   onClose: () => void
   onChanged: (options?: { deletedId?: string }) => Promise<void>
   onNotice: (message: string) => void
+  onEdit: (row: { settlement_id: string; settlement_name: string; uk_contacts: string }) => void
 }
 
 export function UkManageSettlementsModal({
@@ -21,8 +25,9 @@ export function UkManageSettlementsModal({
   onClose,
   onChanged,
   onNotice,
+  onEdit,
 }: UkManageSettlementsModalProps) {
-  const [rows, setRows] = useState<SettlementRow[]>(
+  const [rows, setRows] = useState<UkManageSettlementRow[]>(
     settlements.map((row) => ({ ...row, residentCount: null })),
   )
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -94,16 +99,33 @@ export function UkManageSettlementsModal({
               </div>
               <div className="mt-3 shrink-0 sm:mt-0">
                 {soleCommunity ? (
-                  <div className="max-w-xs">
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-300"
-                      aria-label="Удалить сообщество"
-                    >
-                      <Trash2 className="h-5 w-5" aria-hidden />
-                    </button>
-                    <p className="mt-1 text-xs text-stone-500">Нельзя удалить единственное сообщество</p>
+                  <div className="flex flex-col gap-2 sm:items-end">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onEdit({
+                            settlement_id: row.settlement_id,
+                            settlement_name: row.settlement_name,
+                            uk_contacts: row.uk_contacts,
+                          })
+                        }
+                        disabled={busyId !== null}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
+                        aria-label={`Редактировать ${row.settlement_name}`}
+                      >
+                        <Pencil className="h-5 w-5" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        disabled
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-300"
+                        aria-label="Удалить сообщество"
+                      >
+                        <Trash2 className="h-5 w-5" aria-hidden />
+                      </button>
+                    </div>
+                    <p className="text-xs text-stone-500">Нельзя удалить единственное сообщество</p>
                   </div>
                 ) : confirmActive ? (
                   <InlineDeleteConfirm
@@ -115,15 +137,32 @@ export function UkManageSettlementsModal({
                     busy={busyId === row.settlement_id}
                   />
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(row.settlement_id)}
-                    disabled={busyId !== null}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-red-700 hover:bg-red-50 disabled:opacity-60"
-                    aria-label={`Удалить ${row.settlement_name}`}
-                  >
-                    <Trash2 className="h-5 w-5" aria-hidden />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onEdit({
+                          settlement_id: row.settlement_id,
+                          settlement_name: row.settlement_name,
+                          uk_contacts: row.uk_contacts,
+                        })
+                      }
+                      disabled={busyId !== null}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
+                      aria-label={`Редактировать ${row.settlement_name}`}
+                    >
+                      <Pencil className="h-5 w-5" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(row.settlement_id)}
+                      disabled={busyId !== null}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-red-700 hover:bg-red-50 disabled:opacity-60"
+                      aria-label={`Удалить ${row.settlement_name}`}
+                    >
+                      <Trash2 className="h-5 w-5" aria-hidden />
+                    </button>
+                  </div>
                 )}
               </div>
             </li>
