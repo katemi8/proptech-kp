@@ -94,6 +94,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   }, [])
 
   function goTab(next: ResidentTab) {
+    setTab(next)
     writeAppHash(residentHashFromTab(next))
   }
 
@@ -154,17 +155,21 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           </section>
         )}
 
-        {selected && !multipleCommunities && tab === 'home' && (
+        {selected && !multipleCommunities && !loading && tab === 'home' && (
           <HomeTab membership={selected} onAllNews={() => goTab('news')} onAllPasses={() => goTab('passes')} />
         )}
-        {selected && !multipleCommunities && tab === 'passes' && (
+        {selected && !multipleCommunities && !loading && tab === 'passes' && (
           <ResidentPassesTab membership={selected} />
         )}
-        {selected && !multipleCommunities && tab === 'news' && <NewsTab settlementId={selected.settlement_id} />}
-        {selected && !multipleCommunities && tab === 'tickets' && <TicketsTab membership={selected} />}
+        {selected && !multipleCommunities && !loading && tab === 'news' && (
+          <NewsTab settlementId={selected.settlement_id} />
+        )}
+        {selected && !multipleCommunities && !loading && tab === 'tickets' && (
+          <TicketsTab membership={selected} />
+        )}
       </main>
 
-      {selected && (
+      {selected && !loading && (
         <MobileBottomNav
           activeId={tab}
           onSelect={(id) => goTab(id as ResidentTab)}
