@@ -27,7 +27,7 @@ export function MobileBottomNav({
       aria-label="Разделы"
     >
       <div
-        className="mx-auto grid w-full max-w-lg min-w-0 gap-0.5 px-1"
+        className="mx-auto grid w-full max-w-lg min-w-0 gap-0.5 px-1 md:max-w-3xl"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map(({ id, label, icon: Icon, badge }) => {

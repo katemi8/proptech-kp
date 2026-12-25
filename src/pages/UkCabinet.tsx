@@ -208,7 +208,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   return (
     <CabinetShell bottomPad={Boolean(selected) && !isLgUp}>
       <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-0">
-        <div className="mx-auto box-border w-full max-w-lg px-3 py-3 sm:px-4 sm:py-4 lg:max-w-6xl">
+        <div className="mx-auto box-border w-full max-w-lg px-3 py-3 sm:px-4 sm:py-4 md:max-w-3xl lg:max-w-6xl">
           <div className="flex min-w-0 items-start justify-between gap-2 lg:hidden">
             <div className="flex min-w-0 items-center gap-2 text-base font-semibold text-pine-900">
               <Building2 className="h-5 w-5 shrink-0" aria-hidden />
@@ -276,7 +276,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
         </div>
       </header>
 
-      <CabinetMain>
+      <CabinetMain className="lg:max-w-6xl">
         <div className="lg:mx-auto lg:max-w-6xl">
         {loading && <PageLoader compact label="Загружаем сообщества…" />}
         {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
