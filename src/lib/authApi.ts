@@ -1,5 +1,6 @@
 import { requireSupabase, residentAuthEmail } from './supabase'
 import type { SettlementPublic, WhitelistHit } from './types'
+import { RESIDENT_ALREADY_REGISTERED_MESSAGE } from '../utils/legalTexts'
 import { normalizePhone, sanitizePlainText } from '../utils/validation'
 import { TimeoutError, withTimeout } from '../utils/withTimeout'
 
@@ -53,6 +54,9 @@ function rpcError(
       'В Supabase устарела функция регистрации жителя. Выполните supabase/patch-resident-registration.sql',
     )
   }
+  if (/уже активирован|уже есть пароль/i.test(raw)) {
+    throw new Error(RESIDENT_ALREADY_REGISTERED_MESSAGE)
+  }
   throw new Error(toUserError(raw, fallback))
 }
 
@@ -105,7 +109,26 @@ export async function lookupResidentSettlements(phone: string): Promise<Whitelis
   const supabase = requireSupabase()
   const { data, error } = await supabase.rpc('lookup_resident_settlements', { p_phone: phone })
   if (error) rpcError(error, 'Не удалось найти сообщества')
-  return (data ?? []) as WhitelistHit[]
+  return (data ?? []).map((row: WhitelistHit) => {
+    const hit = row
+    return {
+      ...hit,
+      is_activated: hit.is_activated === true,
+      must_reactivate: hit.must_reactivate === true,
+    }
+  })
+}
+
+/** Уже есть пароль и вход с этими данными возможен — повторная регистрация не нужна. */
+export async function isResidentAlreadyRegistered(phone: string, password: string): Promise<boolean> {
+  try {
+    await signInResidentOnce(phone, password)
+    const supabase = requireSupabase()
+    await supabase.auth.signOut()
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function loginUk(email: string, password: string) {
@@ -294,13 +317,27 @@ export async function loadResidentMembershipsAfterAuth(): Promise<ResidentMember
 }
 
 export async function recoverResident(phone: string, secretWord: string, newPassword: string) {
+  try {
+    await signInResidentOnce(phone, newPassword)
+    throw new Error('Задайте пароль, отличный от текущего')
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Задайте пароль, отличный от текущего') {
+      throw err
+    }
+  }
   const supabase = requireSupabase()
   const { error } = await supabase.rpc('recover_resident_account', {
     p_phone: phone,
     p_secret_word: secretWord,
     p_new_password: newPassword,
   })
-  if (error) rpcError(error, 'Не удалось восстановить пароль')
+  if (error) {
+    const raw = error.message || ''
+    if (/Неверный номер телефона или кодовое слово/i.test(raw)) {
+      throw new Error('Неверные данные. Проверьте телефон и кодовое слово.')
+    }
+    rpcError(error, 'Не удалось восстановить пароль')
+  }
 }
 
 export async function fetchMyResidentSettlements() {
