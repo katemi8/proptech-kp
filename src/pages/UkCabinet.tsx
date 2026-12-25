@@ -190,10 +190,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     if (options?.ticketFilter) setTicketFilterBoot(options.ticketFilter)
   }
 
-  function bumpChecklist() {
-    setChecklistRefresh((value) => value + 1)
-  }
-
   return (
     <CabinetShell bottomPad={Boolean(selected) && !isLgUp}>
       <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-0">
@@ -299,7 +295,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             {tab === 'kpp' && (
               <HomePanel
                 settlementId={selected.settlement_id}
-                settlementName={selected.settlement_name}
                 onNavigate={navigateUk}
                 checklistRefresh={checklistRefresh}
               />
@@ -427,12 +422,10 @@ const TICKET_SLA_MS = 24 * 60 * 60 * 1000
 
 function HomePanel({
   settlementId,
-  settlementName,
   onNavigate,
   checklistRefresh,
 }: {
   settlementId: string
-  settlementName: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
   checklistRefresh: number
 }) {
