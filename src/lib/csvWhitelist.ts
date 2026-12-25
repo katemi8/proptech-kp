@@ -6,9 +6,14 @@ export type WhitelistImportRow = {
   fullName: string
 }
 
+export type WhitelistImportRowError = {
+  line: number
+  message: string
+}
+
 export type WhitelistImportResult = {
   rows: WhitelistImportRow[]
-  errors: string[]
+  errors: WhitelistImportRowError[]
   total: number
 }
 
@@ -26,12 +31,15 @@ export function parseWhitelistPaste(text: string): WhitelistImportResult {
     .filter(Boolean)
 
   const rows: WhitelistImportRow[] = []
-  const errors: string[] = []
+  const errors: WhitelistImportRowError[] = []
+
+  const pushError = (line: number, message: string) => errors.push({ line, message })
 
   lines.forEach((line, index) => {
+    const lineNo = index + 1
     const cells = splitLine(line).map((cell) => cell.trim())
-    if (cells.length < 2) {
-      errors.push(`Строка ${index + 1}: нужны участок и телефон`)
+    if (cells.length < 3) {
+      pushError(lineNo, 'нужны три поля: участок, телефон и ФИО')
       return
     }
 
@@ -41,11 +49,23 @@ export function parseWhitelistPaste(text: string): WhitelistImportResult {
     const phone = normalizePhone(phoneRaw)
 
     if (!unit) {
-      errors.push(`Строка ${index + 1}: пустой участок`)
+      pushError(lineNo, 'не указан номер участка')
+      return
+    }
+    if (unit.length > 20) {
+      pushError(lineNo, 'номер участка длиннее 20 символов')
       return
     }
     if (!phone) {
-      errors.push(`Строка ${index + 1}: некорректный телефон`)
+      pushError(lineNo, 'некорректный телефон РФ (ожидается +7 и 10 цифр)')
+      return
+    }
+    if (!fullName) {
+      pushError(lineNo, 'ФИО не может быть пустым')
+      return
+    }
+    if (fullName.length > 100) {
+      pushError(lineNo, 'ФИО длиннее 100 символов')
       return
     }
 

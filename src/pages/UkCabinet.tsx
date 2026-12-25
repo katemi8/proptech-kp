@@ -4,6 +4,7 @@ import {
   Car,
   ClipboardList,
   Copy,
+  List,
   LogOut,
   Megaphone,
   Plus,
@@ -17,7 +18,6 @@ import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
 import {
-  addGateOverride,
   addWhitelistResident,
   createNews,
   createSettlement,
@@ -39,8 +39,6 @@ import {
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import {
-  OVERRIDE_REASONS,
-  type GateOverrideReason,
   type GuestPass,
   type NewsItem,
   type PermanentVehicle,
@@ -48,7 +46,9 @@ import {
   type TicketStatus,
   type WhitelistResident,
 } from '../lib/types'
+import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
+import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
 import {
   encodeNewsBody,
   NEWS_BADGE_OPTIONS,
@@ -198,10 +198,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {selected && (
           <>
-            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
               {(
                 [
-                  ['kpp', 'Пост КПП', Car],
+                  ['kpp', 'Главная', Car],
+                  ['allpasses', 'Все пропуска', List],
                   ['residents', 'Жители', Users],
                   ['news', 'Новости', Megaphone],
                   ['tickets', 'Обращения', ClipboardList],
@@ -222,6 +223,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             </div>
 
             {tab === 'kpp' && <KppPanel settlementId={selected.settlement_id} />}
+            {tab === 'allpasses' && <AllPassesPanel settlementId={selected.settlement_id} />}
             {tab === 'residents' && <ResidentsPanel settlementId={selected.settlement_id} />}
             {tab === 'news' && <NewsPanel settlementId={selected.settlement_id} />}
             {tab === 'tickets' && <TicketsPanel settlementId={selected.settlement_id} />}
@@ -311,8 +313,8 @@ function KppPanel({ settlementId }: { settlementId: string }) {
   const [query, setQuery] = useState('')
   const [passes, setPasses] = useState<GuestPass[]>([])
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
+  const [nameMap, setNameMap] = useState<Map<string, string>>(() => new Map())
   const [section, setSection] = useState<'today' | 'permanent'>('today')
-  const [overrideOpen, setOverrideOpen] = useState(false)
   const [error, setError] = useState('')
   const today = todayIsoDate()
 
@@ -320,9 +322,14 @@ function KppPanel({ settlementId }: { settlementId: string }) {
     setError('')
     try {
       await expireStalePasses(settlementId)
-      const [passRows, vehicleRows] = await Promise.all([fetchPasses(settlementId), fetchVehicles(settlementId)])
+      const [passRows, vehicleRows, whitelistRows] = await Promise.all([
+        fetchPasses(settlementId),
+        fetchVehicles(settlementId),
+        fetchWhitelist(settlementId),
+      ])
       setPasses(passRows)
       setVehicles(vehicleRows)
+      setNameMap(buildWhitelistNameMap(whitelistRows))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить КПП')
     }
@@ -335,9 +342,7 @@ function KppPanel({ settlementId }: { settlementId: string }) {
   const todayPasses = useMemo(
     () =>
       passes.filter(
-        (pass) =>
-          pass.resident_phone !== 'manual-override' &&
-          (isPassCoversDate(pass, today) || isPassExpiredByDate(pass, today) || pass.status === 'used'),
+        (pass) => pass.resident_phone !== 'manual-override' && isPassCoversDate(pass, today),
       ),
     [passes, today],
   )
@@ -353,15 +358,6 @@ function KppPanel({ settlementId }: { settlementId: string }) {
   async function admit(pass: GuestPass, late = false) {
     await markPassUsed(pass.id, late ? 'Опоздание' : undefined)
     await load()
-  }
-
-  async function openManual(reason: GateOverrideReason) {
-    try {
-      await addGateOverride(settlementId, reason)
-      setOverrideOpen(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось открыть шлагбаум')
-    }
   }
 
   return (
@@ -396,13 +392,6 @@ function KppPanel({ settlementId }: { settlementId: string }) {
           >
             Белый список постоянных авто
           </button>
-          <button
-            type="button"
-            onClick={() => setOverrideOpen(true)}
-            className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900"
-          >
-            Открыть шлагбаум вручную
-          </button>
         </div>
       </div>
 
@@ -422,7 +411,9 @@ function KppPanel({ settlementId }: { settlementId: string }) {
                     <p className="text-lg font-semibold text-pine-900">
                       {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
                     </p>
-                    <p className="text-sm text-stone-600">Участок №{pass.unit}</p>
+                    <p className="text-sm text-stone-600">
+                      Участок №{pass.unit} · {residentDisplayName(nameMap, pass.unit, pass.resident_phone)}
+                    </p>
                     <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
                     {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
                   </div>
@@ -479,28 +470,70 @@ function KppPanel({ settlementId }: { settlementId: string }) {
         </div>
       )}
 
-      {overrideOpen && (
-        <Modal title="Причина ручного открытия" onClose={() => setOverrideOpen(false)}>
-          <div className="grid gap-2">
-            {OVERRIDE_REASONS.map((reason) => (
-              <button
-                key={reason}
-                type="button"
-                onClick={() => void openManual(reason)}
-                className="rounded-xl bg-pine-50 px-4 py-3 text-left font-medium text-pine-900"
-              >
-                {reason}
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
+    </section>
+  )
+}
+
+function AllPassesPanel({ settlementId }: { settlementId: string }) {
+  const [passes, setPasses] = useState<GuestPass[]>([])
+  const [nameMap, setNameMap] = useState<Map<string, string>>(() => new Map())
+  const [error, setError] = useState('')
+
+  async function load() {
+    setError('')
+    try {
+      await expireStalePasses(settlementId)
+      const [passRows, whitelistRows] = await Promise.all([fetchPasses(settlementId), fetchWhitelist(settlementId)])
+      const guest = passRows
+        .filter((pass) => pass.resident_phone !== 'manual-override')
+        .sort((a, b) => {
+          const aKey = a.created_at || a.visit_date
+          const bKey = b.created_at || b.visit_date
+          return bKey.localeCompare(aKey)
+        })
+      setPasses(guest)
+      setNameMap(buildWhitelistNameMap(whitelistRows))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить пропуска')
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [settlementId])
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold text-pine-900">Все разовые и временные пропуска</h2>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      {passes.length === 0 && <p className="text-stone-500">Пропусков пока нет.</p>}
+      {passes.map((pass) => {
+        const badge = passStatusLabel(pass.status)
+        return (
+          <article key={pass.id} className="rounded-2xl border border-stone-200 bg-white p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-lg font-semibold text-pine-900">
+                  {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
+                </p>
+                <p className="text-sm text-stone-600">
+                  Участок №{pass.unit} · {residentDisplayName(nameMap, pass.unit, pass.resident_phone)}
+                </p>
+                <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
+                {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
+              </div>
+              <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+            </div>
+          </article>
+        )
+      })}
     </section>
   )
 }
 
 function ResidentsPanel({ settlementId }: { settlementId: string }) {
   const [rows, setRows] = useState<WhitelistResident[]>([])
+  const [search, setSearch] = useState('')
   const [unit, setUnit] = useState('')
   const [phone, setPhone] = useState('')
   const [fullName, setFullName] = useState('')
@@ -508,6 +541,18 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return rows
+    const qDigits = q.replace(/\D/g, '')
+    return rows.filter((row) => {
+      const unitHit = row.unit.toLowerCase().includes(q)
+      const nameHit = (row.full_name || '').toLowerCase().includes(q)
+      const phoneHit = qDigits.length > 0 && row.phone.includes(qDigits)
+      return unitHit || nameHit || phoneHit
+    })
+  }, [rows, search])
 
   async function load() {
     setRows(await fetchWhitelist(settlementId))
@@ -583,6 +628,19 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
       >
         Массовый импорт из Excel / CSV
       </button>
+      <label className="block text-sm font-medium text-stone-700">
+        Поиск по участку, телефону или ФИО
+        <div className="relative mt-1">
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
+          <input
+            className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            maxLength={100}
+            placeholder="Например: 42 или Иванов"
+          />
+        </div>
+      </label>
       <div className="overflow-x-auto rounded-3xl bg-white shadow-sm">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-pine-50">
@@ -595,7 +653,7 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {filteredRows.map((row) => (
               <tr key={row.id} className="border-t border-stone-100">
                 <td className="px-4 py-3">№{row.unit}</td>
                 <td className="px-4 py-3">{formatPhoneDisplay(row.phone)}</td>
@@ -650,18 +708,30 @@ function ImportModal({
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [report, setReport] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function onImport() {
     const parsed = parseWhitelistPaste(text)
     if (parsed.rows.length === 0) {
-      setError(parsed.errors[0] || 'Нет строк для загрузки')
+      setError(parsed.errors[0]?.message || 'Нет корректных строк для загрузки')
+      if (parsed.errors.length > 0) {
+        setReport(parsed.errors.map((row) => `Строка ${row.line}: ${row.message}`).join('\n'))
+      }
       return
     }
     setBusy(true)
+    setError('')
     try {
       await importWhitelist(settlementId, parsed.rows)
-      await onDone(`Загружено ${parsed.rows.length} из ${parsed.total}`)
+      const lines = [
+        `Успешно загружено: ${parsed.rows.length} из ${parsed.total} строк.`,
+        parsed.errors.length > 0 ? 'Строки с ошибками:' : '',
+        ...parsed.errors.map((row) => `Строка ${row.line}: ${row.message}`),
+      ].filter(Boolean)
+      const message = lines.join('\n')
+      setReport(message)
+      await onDone(`Импорт завершён: ${parsed.rows.length} из ${parsed.total}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка импорта')
     } finally {
@@ -680,6 +750,11 @@ function ImportModal({
         placeholder="Например: 42; +79991234567; Иванов Иван Иванович"
       />
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      {report && (
+        <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-xs text-stone-700">
+          {report}
+        </pre>
+      )}
       <button
         type="button"
         disabled={busy}
@@ -843,18 +918,11 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
                   {item.is_pinned ? 'Открепить' : 'Закрепить'}
                 </button>
                 {confirmDeleteId === item.id ? (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="rounded-lg bg-red-600 px-2 py-1 text-white"
-                      onClick={() => void confirmDelete(item.id)}
-                    >
-                      Да, удалить
-                    </button>
-                    <button type="button" className="text-stone-600 underline" onClick={() => setConfirmDeleteId(null)}>
-                      Отмена
-                    </button>
-                  </span>
+                  <InlineDeleteConfirm
+                    active
+                    onConfirm={() => void confirmDelete(item.id)}
+                    onCancel={() => setConfirmDeleteId(null)}
+                  />
                 ) : (
                   <button type="button" className="text-red-700 underline" onClick={() => setConfirmDeleteId(item.id)}>
                     Удалить

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LogOut, Megaphone, Plus, Ticket, Car } from 'lucide-react'
+import { LogOut, Megaphone, Plus, Ticket, Car, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
 import { fetchMyResidentSettlements } from '../lib/authApi'
@@ -16,10 +16,12 @@ import {
   fetchVehicles,
   rateTicket,
   todayIsoDate,
-  updatePass,
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
+import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { NewsDetailModal } from '../components/NewsDetailModal'
 import { ResidentNewsCard } from '../components/ResidentNewsCard'
+import { VisitDateRangePicker } from '../components/VisitDateRangePicker'
 import type { GuestPass, NewsItem, PermanentVehicle, Ticket as TicketRow } from '../lib/types'
 import {
   ensureAppHash,
@@ -152,7 +154,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           <div className="mx-auto grid max-w-lg grid-cols-3">
             {(
               [
-                ['passes', 'Пропуска', Car],
+                ['passes', 'Главная', Car],
                 ['news', 'Новости', Megaphone],
                 ['tickets', 'Обращения', Ticket],
               ] as const
@@ -187,8 +189,9 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
   const [newsPreview, setNewsPreview] = useState<NewsItem[]>([])
   const [passOpen, setPassOpen] = useState(false)
-  const [editingPass, setEditingPass] = useState<GuestPass | null>(null)
   const [confirmDeletePassId, setConfirmDeletePassId] = useState<string | null>(null)
+  const [confirmDeleteVehicleId, setConfirmDeleteVehicleId] = useState<string | null>(null)
+  const [newsDetail, setNewsDetail] = useState<NewsItem | null>(null)
   const [passNotice, setPassNotice] = useState('')
   const [vehicleNotice, setVehicleNotice] = useState('')
   const [vehicleOpen, setVehicleOpen] = useState(false)
@@ -233,7 +236,7 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
           <h2 className="text-lg font-semibold text-pine-900">Важные новости</h2>
           <div className="flex w-full flex-col gap-2">
             {newsPreview.map((item) => (
-              <ResidentNewsCard key={item.id} item={item} compact />
+              <ResidentNewsCard key={item.id} item={item} compact onOpen={setNewsDetail} />
             ))}
           </div>
           <button type="button" onClick={onAllNews} className="text-sm font-medium text-pine-700 underline">
@@ -249,8 +252,32 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
           const badge = passStatusLabel(pass.status)
           const canManage = pass.status === 'active'
           return (
-            <article key={pass.id} className="rounded-2xl bg-white p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
+            <article key={pass.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
+              {canManage && (
+                <div className="absolute right-3 top-3">
+                  {confirmDeletePassId === pass.id ? (
+                    <InlineDeleteConfirm
+                      active
+                      onConfirm={() =>
+                        void deletePass(pass.id)
+                          .then(load)
+                          .then(() => setConfirmDeletePassId(null))
+                      }
+                      onCancel={() => setConfirmDeletePassId(null)}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                      aria-label="Удалить пропуск"
+                      onClick={() => setConfirmDeletePassId(pass.id)}
+                    >
+                      <Trash2 className="h-5 w-5" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="flex items-start justify-between gap-2 pr-10">
                 <div>
                   <p className="text-lg font-semibold">{pass.is_taxi_or_courier ? 'Такси / Курьер' : pass.plate_number}</p>
                   <p className="text-stone-600">{formatPassSchedule(pass)}</p>
@@ -258,35 +285,6 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
                 </div>
                 <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
               </div>
-              {canManage && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-                  <button type="button" className="text-pine-700 underline" onClick={() => setEditingPass(pass)}>
-                    Изменить
-                  </button>
-                  {confirmDeletePassId === pass.id ? (
-                    <span className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        className="rounded-lg bg-red-600 px-2 py-1 text-white"
-                        onClick={() =>
-                          void deletePass(pass.id)
-                            .then(load)
-                            .then(() => setConfirmDeletePassId(null))
-                        }
-                      >
-                        Да, удалить
-                      </button>
-                      <button type="button" className="underline" onClick={() => setConfirmDeletePassId(null)}>
-                        Отмена
-                      </button>
-                    </span>
-                  ) : (
-                    <button type="button" className="text-red-700 underline" onClick={() => setConfirmDeletePassId(pass.id)}>
-                      Удалить
-                    </button>
-                  )}
-                </div>
-              )}
             </article>
           )
         })}
@@ -303,38 +301,47 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
           <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{vehicleNotice}</p>
         )}
         {vehicles.map((vehicle) => (
-          <article key={vehicle.id} className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm">
+          <article key={vehicle.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
             <div>
               <p className="text-lg font-semibold">{vehicle.plate_number}</p>
               {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
             </div>
-            <button
-              type="button"
-              className="text-sm text-red-700 underline"
-              onClick={() => void deleteVehicle(vehicle.id).then(load)}
-            >
-              Удалить
-            </button>
+            {confirmDeleteVehicleId === vehicle.id ? (
+              <InlineDeleteConfirm
+                active
+                onConfirm={() =>
+                  void deleteVehicle(vehicle.id)
+                    .then(load)
+                    .then(() => setConfirmDeleteVehicleId(null))
+                }
+                onCancel={() => setConfirmDeleteVehicleId(null)}
+              />
+            ) : (
+              <button
+                type="button"
+                className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                aria-label="Удалить автомобиль"
+                onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
+              >
+                <Trash2 className="h-5 w-5" aria-hidden />
+              </button>
+            )}
           </article>
         ))}
       </div>
 
-      {(passOpen || editingPass) && (
+      {passOpen && (
         <PassModal
           membership={membership}
-          existing={editingPass}
-          onClose={() => {
-            setPassOpen(false)
-            setEditingPass(null)
-          }}
+          onClose={() => setPassOpen(false)}
           onSaved={async (message) => {
             setPassOpen(false)
-            setEditingPass(null)
             setPassNotice(message)
             await load()
           }}
         />
       )}
+      {newsDetail && <NewsDetailModal item={newsDetail} onClose={() => setNewsDetail(null)} />}
       {vehicleOpen && (
         <VehicleModal
           membership={membership}
@@ -352,33 +359,37 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
 
 function PassModal({
   membership,
-  existing,
   onClose,
   onSaved,
 }: {
   membership: Membership
-  existing: GuestPass | null
   onClose: () => void
   onSaved: (message: string) => Promise<void>
 }) {
   const today = todayIsoDate()
-  const [plate, setPlate] = useState(existing?.plate_number ?? '')
-  const [taxi, setTaxi] = useState(existing?.is_taxi_or_courier ?? false)
-  const [periodMode, setPeriodMode] = useState(
-    Boolean(existing?.valid_until && existing.valid_until !== existing.visit_date),
-  )
-  const [visitStart, setVisitStart] = useState(existing?.visit_date ?? today)
-  const [visitEnd, setVisitEnd] = useState(existing?.valid_until ?? existing?.visit_date ?? today)
-  const [comment, setComment] = useState(existing?.comment ?? '')
+  const [plate, setPlate] = useState('')
+  const [taxi, setTaxi] = useState(false)
+  const [visitStart, setVisitStart] = useState(today)
+  const [visitEnd, setVisitEnd] = useState(today)
+  const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const plateLen = sanitizePlainText(plate).length
   const commentLen = sanitizePlainText(comment).length
   const maxEnd = addIsoDays(visitStart, 30)
-  const canSubmit = taxi
-    ? commentLen >= 10 && !busy
-    : plateLen >= 4 && !busy && (!periodMode || (visitEnd >= visitStart && visitEnd <= maxEnd))
+  const periodOk = visitEnd >= visitStart && visitEnd <= maxEnd
+  const canSubmit = taxi ? commentLen >= 10 && !busy : plateLen >= 4 && !busy && periodOk
+
+  function onDatesChange(start: string, end: string) {
+    setVisitStart(start)
+    setVisitEnd(end)
+  }
+
+  function onTaxiToggle(checked: boolean) {
+    setTaxi(checked)
+    if (checked) setVisitEnd(visitStart)
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -387,30 +398,23 @@ function PassModal({
       setError('Нельзя выбрать прошедшую дату')
       return
     }
-    const validUntil = periodMode ? visitEnd : visitStart
-    if (periodMode && validUntil > maxEnd) {
+    const validUntil = visitEnd
+    if (validUntil > maxEnd) {
       setError('Период не может быть дольше 30 дней')
       return
     }
     setBusy(true)
     try {
-      const payload = {
+      await createPass({
+        settlementId: membership.settlement_id,
+        unit: membership.unit,
+        phone: membership.phone,
         plate: sanitizePlainText(plate),
         taxi,
         visitDate: visitStart,
         validUntil,
         comment: sanitizePlainText(comment),
-      }
-      if (existing) {
-        await updatePass({ id: existing.id, ...payload })
-      } else {
-        await createPass({
-          settlementId: membership.settlement_id,
-          unit: membership.unit,
-          phone: membership.phone,
-          ...payload,
-        })
-      }
+      })
       const label = taxi ? 'Такси' : sanitizePlainText(plate)
       await onSaved(`Пропуск по машине ${label} оформлен`)
     } catch (err) {
@@ -421,10 +425,10 @@ function PassModal({
   }
 
   return (
-    <Modal title={existing ? 'Изменить пропуск' : 'Пропуск на гостя'} onClose={onClose}>
+    <Modal title="Пропуск на гостя" onClose={onClose}>
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
         <label className="flex items-center gap-2 text-base">
-          <input type="checkbox" checked={taxi} onChange={(event) => setTaxi(event.target.checked)} />
+          <input type="checkbox" checked={taxi} onChange={(event) => onTaxiToggle(event.target.checked)} />
           Такси / Курьер без номера
         </label>
         {!taxi && (
@@ -441,40 +445,17 @@ function PassModal({
             />
           </label>
         )}
-        <p className="text-xs text-stone-500">
-          Можно оформить на 1 день или на период до 30 дней (например, для ремонтной бригады)
-        </p>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={periodMode} onChange={(event) => setPeriodMode(event.target.checked)} />
-          Период (дата начала и окончания)
-        </label>
-        <label className="block text-sm font-medium">
-          {periodMode ? 'Дата начала' : 'Дата визита'}
-          <input
-            type="date"
-            className={inputClass}
-            min={today}
-            value={visitStart}
-            onChange={(event) => {
-              setVisitStart(event.target.value)
-              if (!periodMode) setVisitEnd(event.target.value)
-            }}
-            required
-          />
-        </label>
-        {periodMode && (
-          <label className="block text-sm font-medium">
-            Дата окончания
-            <input
-              type="date"
-              className={inputClass}
-              min={visitStart}
-              max={maxEnd}
-              value={visitEnd}
-              onChange={(event) => setVisitEnd(event.target.value)}
-              required
-            />
-          </label>
+        <VisitDateRangePicker
+          minDate={today}
+          startDate={visitStart}
+          endDate={visitEnd}
+          singleDateOnly={taxi}
+          onChange={onDatesChange}
+        />
+        {!taxi && (
+          <p className="text-xs text-stone-500">
+            Можно оформить на 1 день или на период до 30 дней (например, для ремонтной бригады)
+          </p>
         )}
         <label className="block text-sm font-medium">
           {taxi ? 'Комментарий для КПП *' : 'Комментарий'}
@@ -576,6 +557,7 @@ function VehicleModal({
 
 function NewsTab({ settlementId }: { settlementId: string }) {
   const [items, setItems] = useState<NewsItem[]>([])
+  const [detail, setDetail] = useState<NewsItem | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -590,9 +572,10 @@ function NewsTab({ settlementId }: { settlementId: string }) {
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <div className="flex w-full flex-col gap-2">
         {items.map((item) => (
-          <ResidentNewsCard key={item.id} item={item} compact />
+          <ResidentNewsCard key={item.id} item={item} compact onOpen={setDetail} />
         ))}
       </div>
+      {detail && <NewsDetailModal item={detail} onClose={() => setDetail(null)} />}
     </section>
   )
 }

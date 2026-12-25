@@ -765,6 +765,21 @@ CREATE POLICY tickets_uk_update ON public.tickets
   USING (public.is_uk_of(settlement_id))
   WITH CHECK (public.is_uk_of(settlement_id));
 
+DROP POLICY IF EXISTS tickets_resident_rate ON public.tickets;
+CREATE POLICY tickets_resident_rate ON public.tickets
+  FOR UPDATE TO authenticated
+  USING (
+    public.is_resident_of(settlement_id)
+    AND resident_phone = public.current_resident_phone()
+    AND status = 'done'
+    AND rating IS NULL
+  )
+  WITH CHECK (
+    public.is_resident_of(settlement_id)
+    AND resident_phone = public.current_resident_phone()
+    AND status = 'done'
+  );
+
 DROP POLICY IF EXISTS gate_overrides_uk ON public.gate_overrides;
 CREATE POLICY gate_overrides_uk ON public.gate_overrides
   FOR ALL TO authenticated
