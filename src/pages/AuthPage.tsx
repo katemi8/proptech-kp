@@ -4,6 +4,7 @@ import {
   activateResidentForSettlement,
   loginResident,
   loginUk,
+  isResidentAlreadyRegistered,
   lookupResidentSettlements,
   recoverResident,
   recoverUk,
@@ -267,7 +268,7 @@ export function AuthPage() {
         return
       }
       const hit = hits[0]
-      if (hit.is_activated === true && hit.must_reactivate !== true) {
+      if ((hit.is_activated && !hit.must_reactivate) || (await isResidentAlreadyRegistered(phone, password))) {
         setResidentSubTab('login')
         setError('')
         setInfo(RESIDENT_ALREADY_REGISTERED_MESSAGE)
@@ -275,6 +276,13 @@ export function AuthPage() {
       }
       await activateResidentForSettlement(hit.settlement_id, phone, password, residentCodeWord, true)
     } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      if (msg === RESIDENT_ALREADY_REGISTERED_MESSAGE) {
+        setResidentSubTab('login')
+        setError('')
+        setInfo(msg)
+        return
+      }
       setError(toUserError(err, 'Не удалось зарегистрироваться'))
     } finally {
       setBusy(false)

@@ -42,7 +42,6 @@ import {
 } from '../utils/passDisplay'
 import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
-import { formatUnitLabel } from '../utils/unitDisplay'
 import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 import {
@@ -72,7 +71,7 @@ function ResidentDesktopNav({
   ticketsBadge: boolean
 }) {
   return (
-    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Разделы">
+    <nav className="flex flex-nowrap items-center justify-center gap-1.5" aria-label="Разделы">
       {RESIDENT_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
         const active = activeId === id
         const badge = (id === 'news' && newsBadge) || (id === 'tickets' && ticketsBadge)
@@ -82,7 +81,7 @@ function ResidentDesktopNav({
             type="button"
             onClick={() => onSelect(id)}
             aria-current={active ? 'page' : undefined}
-            className={`relative inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-medium transition-colors ${
               active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
@@ -185,11 +184,15 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       })
   }, [selected, tab])
 
+  const residentTitle =
+    selected?.full_name?.trim() || (loading ? 'Кабинет жителя' : 'Кабинет жителя')
+
   return (
-    <CabinetShell>
+    <CabinetShell bottomPadUntil="lg">
       <CabinetHeader
-        title={selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
-        subtitle={selected ? `Участок ${formatUnitLabel(selected.unit)}` : undefined}
+        maxWidthClass="max-w-3xl"
+        centerFrom="lg"
+        title={residentTitle}
         center={
           selected && !loading ? (
             <ResidentDesktopNav
@@ -238,7 +241,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
 
       {selected && !loading && (
         <MobileBottomNav
-          className="md:hidden"
+          className="lg:hidden"
           activeId={tab}
           onSelect={(id) => goTab(id as ResidentTab)}
           items={[
