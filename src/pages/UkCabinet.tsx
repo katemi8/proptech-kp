@@ -1107,30 +1107,29 @@ function EditNewsModal({
             className={inputClass}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-          maxLength={100}
-          placeholder="Например: Отключение воды 28 декабря"
-        />
-      </label>
-      <label className="block text-sm font-medium">
-        <span className="flex items-baseline justify-between gap-2">
-          Описание *
-          <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
-        </span>
-        <textarea
-          className={`${inputClass} min-h-28`}
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          maxLength={600}
+            maxLength={100}
+            placeholder="Например: Отключение воды 28 декабря"
+          />
+          <p className="mt-1 text-xs text-stone-500">Минимум 5 символов</p>
+        </label>
+        <label className="block text-sm font-medium">
+          <span className="flex items-baseline justify-between gap-2">
+            Описание *
+            <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
+          </span>
+          <textarea
+            className={`${inputClass} min-h-28`}
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            maxLength={600}
             placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
           />
+          <p className="mt-1 text-xs text-stone-500">Минимум 10 символов</p>
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
           Закрепить наверху
         </label>
-        {!canSave && !busy && (
-          <p className="text-xs text-stone-500">Минимум 5 символов в заголовке и 10 в описании</p>
-        )}
         {error && <p className="text-sm text-red-700">{error}</p>}
         <button type="submit" disabled={!canSave} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60">
           {busy ? 'Сохранение...' : 'Сохранить'}
