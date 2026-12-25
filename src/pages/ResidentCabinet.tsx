@@ -41,7 +41,6 @@ import {
   isPassRelevantForHome,
   passEndDate,
 } from '../utils/passDisplay'
-import { formatUnitLabel } from '../utils/unitDisplay'
 import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
@@ -186,10 +185,6 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   }, [selected, tab])
 
   const residentName = selected?.full_name?.trim() || 'Кабинет жителя'
-  const residentMeta =
-    selected != null
-      ? `${selected.settlement_name} · ${formatUnitLabel(selected.unit)}`
-      : ''
 
   return (
     <CabinetShell bottomPadUntil="lg">
@@ -197,15 +192,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
         maxWidthClass="mx-auto w-full max-w-6xl px-3 sm:px-6"
         centerFrom="lg"
         leading={
-          <>
-            <div className="truncate text-base font-semibold text-pine-900 lg:hidden">{residentName}</div>
-            <div className="hidden min-w-0 shrink-0 lg:block">
-              <p className="max-w-[200px] truncate text-sm font-semibold text-pine-900">{residentName}</p>
-              {selected && (
-                <p className="max-w-[200px] truncate text-xs text-stone-500">{residentMeta}</p>
-              )}
-            </div>
-          </>
+          <p className="min-w-0 text-base font-semibold leading-snug text-pine-900 lg:text-sm">{residentName}</p>
         }
         center={
           selected && !loading ? (
@@ -466,40 +453,52 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
             return (
               <article
                 key={pass.id}
-                className={`relative min-w-0 break-words rounded-2xl bg-white p-4 shadow-sm ${isPast ? 'opacity-70' : ''}`}
+                className={`min-w-0 break-words rounded-2xl bg-white p-4 shadow-sm ${isPast ? 'opacity-70' : ''}`}
               >
-                {canManage && (
-                  <div className="absolute right-3 top-3">
-                    {confirmDeletePassId === pass.id ? (
-                      <InlineDeleteConfirm
-                        active
-                        onConfirm={() =>
-                          void deletePass(pass.id)
-                            .then(load)
-                            .then(() => setConfirmDeletePassId(null))
-                        }
-                        onCancel={() => setConfirmDeletePassId(null)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className={passDeleteButtonClass}
-                        aria-label="Удалить пропуск"
-                        onClick={() => setConfirmDeletePassId(pass.id)}
-                      >
-                        <Trash2 className="h-5 w-5" aria-hidden />
-                      </button>
-                    )}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-lg font-semibold">
+                      {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
+                    </p>
+                    <p className="text-stone-600">{formatPassSchedule(pass)}</p>
                   </div>
-                )}
-                <div className={canManage ? 'pr-10' : undefined}>
-                  <p className="break-words text-lg font-semibold">
-                    {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
-                  </p>
-                  <p className="text-stone-600">{formatPassSchedule(pass)}</p>
-                  {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
-                  {isPast && <p className="mt-1 text-xs text-stone-500">Срок действия истёк</p>}
+                  {canManage && (
+                    <div className="shrink-0">
+                      {confirmDeletePassId === pass.id ? (
+                        <span
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-600"
+                          aria-hidden
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={passDeleteButtonClass}
+                          aria-label="Удалить пропуск"
+                          onClick={() => setConfirmDeletePassId(pass.id)}
+                        >
+                          <Trash2 className="h-5 w-5" aria-hidden />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
+                {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
+                {isPast && <p className="mt-1 text-xs text-stone-500">Срок действия истёк</p>}
+                {canManage && confirmDeletePassId === pass.id && (
+                  <InlineDeleteConfirm
+                    active
+                    layout="strip"
+                    confirmLabel="Удалить"
+                    onConfirm={() =>
+                      void deletePass(pass.id)
+                        .then(load)
+                        .then(() => setConfirmDeletePassId(null))
+                    }
+                    onCancel={() => setConfirmDeletePassId(null)}
+                  />
+                )}
               </article>
             )
           })}
@@ -513,14 +512,37 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
           )}
           {vehicles.length === 0 && <p className="text-stone-500">Постоянных авто нет.</p>}
           {vehicles.map((vehicle) => (
-            <article key={vehicle.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
-              <div>
-                <p className="text-lg font-semibold">{formatPlateDisplay(vehicle.plate_number)}</p>
-                {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
+            <article key={vehicle.id} className="rounded-2xl bg-white p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-lg font-semibold">{formatPlateDisplay(vehicle.plate_number)}</p>
+                  {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
+                </div>
+                <div className="shrink-0">
+                  {confirmDeleteVehicleId === vehicle.id ? (
+                    <span
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-red-50 text-red-600"
+                      aria-hidden
+                    >
+                      <Trash2 className="h-5 w-5" />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={passDeleteButtonClass}
+                      aria-label="Удалить автомобиль"
+                      onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
+                    >
+                      <Trash2 className="h-5 w-5" aria-hidden />
+                    </button>
+                  )}
+                </div>
               </div>
-              {confirmDeleteVehicleId === vehicle.id ? (
+              {confirmDeleteVehicleId === vehicle.id && (
                 <InlineDeleteConfirm
                   active
+                  layout="strip"
+                  confirmLabel="Удалить"
                   onConfirm={() =>
                     void deleteVehicle(vehicle.id)
                       .then(load)
@@ -528,15 +550,6 @@ function ResidentPassesTab({ membership }: { membership: Membership }) {
                   }
                   onCancel={() => setConfirmDeleteVehicleId(null)}
                 />
-              ) : (
-                <button
-                  type="button"
-                  className={passDeleteButtonClass}
-                  aria-label="Удалить автомобиль"
-                  onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
-                >
-                  <Trash2 className="h-5 w-5" aria-hidden />
-                </button>
               )}
             </article>
           ))}
