@@ -24,11 +24,32 @@ import {
   PRIVACY_POLICY_TEXT,
   USER_AGREEMENT_TEXT,
 } from '../utils/legalTexts'
-import { isStrongEnoughPassword, isValidPhone, sanitizeText } from '../utils/validation'
+import { isStrongEnoughPassword, isValidEmail, isValidPhone, sanitizeText } from '../utils/validation'
 
 type RoleTab = 'resident' | 'uk'
 type ResidentSubTab = 'login' | 'register' | 'recover'
 type UkView = 'login' | 'register' | 'recover'
+
+type AuthField =
+  | 'phone'
+  | 'email'
+  | 'password'
+  | 'passwordRepeat'
+  | 'residentCodeWord'
+  | 'secretWord'
+  | 'consentPdn'
+  | 'acceptPolicy'
+
+const FIELD_LABELS: Record<AuthField, string> = {
+  phone: 'Телефон',
+  email: 'Email',
+  password: 'Пароль',
+  passwordRepeat: 'Повтор пароля',
+  residentCodeWord: 'Кодовое слово',
+  secretWord: 'Кодовое слово',
+  consentPdn: 'Согласие на обработку ПДн',
+  acceptPolicy: 'Пользовательское соглашение',
+}
 
 const TEST_RESIDENT_PHONE = '+7 (999) 555-44-33'
 const TEST_RESIDENT_PASSWORD = '123456'
@@ -38,22 +59,29 @@ const TEST_UK_PASSWORD = '123456'
 function Field({
   id,
   label,
+  error,
   children,
 }: {
   id: string
   label: string
+  error?: string
   children: ReactNode
 }) {
   return (
     <label className="block text-sm font-medium text-stone-700" htmlFor={id}>
       {label}
       {children}
+      {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
     </label>
   )
 }
 
 const inputClass =
   'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base outline-none ring-pine-600 focus:ring-2'
+
+function inputClassFor(error?: string) {
+  return error ? `${inputClass} border-red-400` : inputClass
+}
 
 export function AuthPage() {
   const [tab, setTab] = useState<RoleTab>('resident')
@@ -71,6 +99,7 @@ export function AuthPage() {
   const [secretWord, setSecretWord] = useState('')
   const [residentCodeWord, setResidentCodeWord] = useState('')
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthField, string>>>({})
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const [legalOpen, setLegalOpen] = useState<'pdn-consent' | 'privacy-terms' | null>(null)
@@ -90,6 +119,72 @@ export function AuthPage() {
     isStrongEnoughPassword(password) &&
     password === passwordRepeat &&
     sanitizeText(secretWord).length >= 3
+
+  function clearFieldValidation() {
+    setFieldErrors({})
+    setError('')
+  }
+
+  function failField(field: AuthField, message: string) {
+    setFieldErrors({ [field]: message })
+    setError(`${FIELD_LABELS[field]}: ${message}`)
+  }
+
+  function validateResidentRegistrationFields(): boolean {
+    if (!isValidPhone(phone)) {
+      failField('phone', 'укажите корректный номер')
+      return false
+    }
+    if (!isStrongEnoughPassword(password)) {
+      failField('password', 'не короче 6 символов')
+      return false
+    }
+    if (password !== passwordRepeat) {
+      failField('passwordRepeat', 'должен совпадать с паролем')
+      return false
+    }
+    if (sanitizeText(residentCodeWord).length < 3) {
+      failField('residentCodeWord', 'не короче 3 символов')
+      return false
+    }
+    if (!consentPdn) {
+      failField('consentPdn', 'отметьте для продолжения')
+      return false
+    }
+    if (!acceptPolicy) {
+      failField('acceptPolicy', 'отметьте для продолжения')
+      return false
+    }
+    return true
+  }
+
+  function validateUkRegistrationFields(): boolean {
+    if (!isValidEmail(email)) {
+      failField('email', 'укажите корректный адрес')
+      return false
+    }
+    if (!isStrongEnoughPassword(password)) {
+      failField('password', 'не короче 6 символов')
+      return false
+    }
+    if (password !== passwordRepeat) {
+      failField('passwordRepeat', 'должен совпадать с паролем')
+      return false
+    }
+    if (sanitizeText(secretWord).length < 3) {
+      failField('secretWord', 'не короче 3 символов')
+      return false
+    }
+    if (!ukConsentPdn) {
+      failField('consentPdn', 'отметьте для продолжения')
+      return false
+    }
+    if (!ukAcceptPolicy) {
+      failField('acceptPolicy', 'отметьте для продолжения')
+      return false
+    }
+    return true
+  }
 
   useEffect(() => {
     const communityId = readCommunityIdFromUrl()
@@ -139,24 +234,9 @@ export function AuthPage() {
 
   async function onResidentRegister(event: FormEvent) {
     event.preventDefault()
-    setError('')
+    clearFieldValidation()
     setInfo('')
-    if (!isValidPhone(phone)) {
-      setError('Укажите корректный телефон')
-      return
-    }
-    if (!isStrongEnoughPassword(password) || password !== passwordRepeat) {
-      setError('Пароль не короче 6 символов и должен совпадать в обоих полях')
-      return
-    }
-    if (sanitizeText(residentCodeWord).length < 3) {
-      setError('Укажите кодовое слово (не короче 3 символов)')
-      return
-    }
-    if (!consentPdn || !acceptPolicy) {
-      setError('Отметьте оба согласия для продолжения регистрации')
-      return
-    }
+    if (!validateResidentRegistrationFields()) return
     setBusy(true)
     try {
       const hits = await lookupResidentSettlements(phone)
@@ -241,11 +321,8 @@ export function AuthPage() {
 
   async function onUkRegister(event: FormEvent) {
     event.preventDefault()
-    setError('')
-    if (!ukRegisterReady) {
-      setError('Заполните все поля и отметьте оба согласия')
-      return
-    }
+    clearFieldValidation()
+    if (!validateUkRegistrationFields()) return
     setBusy(true)
     try {
       await registerUk(email, password, secretWord)
@@ -484,8 +561,14 @@ export function AuthPage() {
 
                   {residentSubTab === 'register' && (
                     <form name="resident-register" onSubmit={onResidentRegister} className="space-y-4">
-                      <PhoneField id="register-phone" value={phone} onChange={setPhone} label="Телефон *" />
-                      <Field id="register-password" label="Придумайте пароль *">
+                      <PhoneField
+                        id="register-phone"
+                        value={phone}
+                        onChange={setPhone}
+                        label="Телефон *"
+                        error={fieldErrors.phone}
+                      />
+                      <Field id="register-password" label="Придумайте пароль *" error={fieldErrors.password}>
                         <input
                           id="register-password"
                           name="new-password"
@@ -496,10 +579,10 @@ export function AuthPage() {
                           placeholder="Минимум 6 символов"
                           value={password}
                           onChange={(event) => setPassword(event.target.value)}
-                          className={inputClass}
+                          className={inputClassFor(fieldErrors.password)}
                         />
                       </Field>
-                      <Field id="register-password-repeat" label="Повторите пароль *">
+                      <Field id="register-password-repeat" label="Повторите пароль *" error={fieldErrors.passwordRepeat}>
                         <input
                           id="register-password-repeat"
                           name="new-password-repeat"
@@ -510,10 +593,10 @@ export function AuthPage() {
                           placeholder="Минимум 6 символов"
                           value={passwordRepeat}
                           onChange={(event) => setPasswordRepeat(event.target.value)}
-                          className={inputClass}
+                          className={inputClassFor(fieldErrors.passwordRepeat)}
                         />
                       </Field>
-                      <Field id="register-code-word" label="Кодовое слово *">
+                      <Field id="register-code-word" label="Кодовое слово *" error={fieldErrors.residentCodeWord}>
                         <input
                           id="register-code-word"
                           name="code-word"
@@ -525,7 +608,7 @@ export function AuthPage() {
                           placeholder="Например: Барсик (нужно для сброса пароля)"
                           value={residentCodeWord}
                           onChange={(event) => setResidentCodeWord(event.target.value)}
-                          className={inputClass}
+                          className={inputClassFor(fieldErrors.residentCodeWord)}
                         />
                       </Field>
                       <PdConsentCheckboxes
@@ -603,7 +686,7 @@ export function AuthPage() {
               {tab === 'uk' && ukView === 'register' && (
                 <form name="uk-register" onSubmit={onUkRegister} className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Регистрация УК</h2>
-                  <Field id="uk-reg-email" label="Email *">
+                  <Field id="uk-reg-email" label="Email *" error={fieldErrors.email}>
                     <input
                       id="uk-reg-email"
                       name="username"
@@ -614,10 +697,10 @@ export function AuthPage() {
                       placeholder="Например: uk@sosna.ru"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
-                      className={inputClass}
+                      className={inputClassFor(fieldErrors.email)}
                     />
                   </Field>
-                  <Field id="uk-reg-password" label="Пароль *">
+                  <Field id="uk-reg-password" label="Пароль *" error={fieldErrors.password}>
                     <input
                       id="uk-reg-password"
                       name="new-password"
@@ -628,10 +711,10 @@ export function AuthPage() {
                       placeholder="Минимум 6 символов"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      className={inputClass}
+                      className={inputClassFor(fieldErrors.password)}
                     />
                   </Field>
-                  <Field id="uk-reg-password-repeat" label="Пароль ещё раз *">
+                  <Field id="uk-reg-password-repeat" label="Пароль ещё раз *" error={fieldErrors.passwordRepeat}>
                     <input
                       id="uk-reg-password-repeat"
                       name="new-password-repeat"
@@ -642,10 +725,10 @@ export function AuthPage() {
                       placeholder="Минимум 6 символов"
                       value={passwordRepeat}
                       onChange={(event) => setPasswordRepeat(event.target.value)}
-                      className={inputClass}
+                      className={inputClassFor(fieldErrors.passwordRepeat)}
                     />
                   </Field>
-                  <Field id="uk-secret" label="Кодовое слово *">
+                  <Field id="uk-secret" label="Кодовое слово *" error={fieldErrors.secretWord}>
                     <input
                       id="uk-secret"
                       name="secret-word"
@@ -656,7 +739,7 @@ export function AuthPage() {
                       placeholder="Например: СОСНА2026"
                       value={secretWord}
                       onChange={(event) => setSecretWord(event.target.value)}
-                      className={inputClass}
+                      className={inputClassFor(fieldErrors.secretWord)}
                     />
                   </Field>
                   <PdConsentCheckboxes

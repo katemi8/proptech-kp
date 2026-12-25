@@ -292,7 +292,11 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             )}
 
             {tab === 'kpp' && (
-              <HomePanel settlementId={selected.settlement_id} onNavigate={navigateUk} />
+              <HomePanel
+                settlementId={selected.settlement_id}
+                settlementName={selected.settlement_name}
+                onNavigate={navigateUk}
+              />
             )}
             {tab === 'passes' && (
               <PassesPanel settlementId={selected.settlement_id} subTab={passSubTab} onSubTabChange={setPassSubTab} />
@@ -417,9 +421,11 @@ const TICKET_SLA_MS = 24 * 60 * 60 * 1000
 
 function HomePanel({
   settlementId,
+  settlementName,
   onNavigate,
 }: {
   settlementId: string
+  settlementName: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
 }) {
   const [carsToday, setCarsToday] = useState(0)
@@ -468,7 +474,11 @@ function HomePanel({
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-pine-900">Главная</h1>
 
-      <UkGettingStartedChecklist settlementId={settlementId} onOpenResidents={() => onNavigate('residents')} />
+      <UkGettingStartedChecklist
+        settlementId={settlementId}
+        settlementName={settlementName}
+        onOpenResidents={() => onNavigate('residents')}
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {kpis.map((kpi) => (
@@ -851,11 +861,11 @@ function ResidentsOnboardingHint({ onImport }: { onImport: () => void }) {
   return (
     <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4">
       <h3 className="text-base font-semibold text-pine-900">Быстрый старт реестра жителей</h3>
-      <p className="mt-2 text-sm text-stone-600">
+      <p className="mt-2 hidden text-sm text-stone-600 sm:block">
         Загрузите список из Excel или CSV — жители активируются по номеру телефона из реестра, без SMS-подтверждения.
         Формат строки: участок; телефон; ФИО.
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
         <button
           type="button"
           onClick={onImport}
