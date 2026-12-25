@@ -84,6 +84,12 @@ export function isValidPhone(input: string): boolean {
   return normalizePhone(input) !== null
 }
 
+export function isValidEmail(input: string): boolean {
+  const trimmed = sanitizePlainText(input).toLowerCase()
+  if (!trimmed || trimmed.length > 100) return false
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
+}
+
 /** Display mask: +7 (999) 999-99-99 */
 export function formatPhoneMask(input: string): string {
   const digits = input.replace(/\D/g, '')
