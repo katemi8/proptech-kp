@@ -362,7 +362,7 @@ export async function updateTicket(
 
 export async function rateTicket(id: string, rating: number, ratingComment: string | null) {
   const supabase = requireSupabase()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('tickets')
     .update({
       rating,
@@ -371,5 +371,8 @@ export async function rateTicket(id: string, rating: number, ratingComment: stri
     })
     .eq('id', id)
     .is('rating', null)
+    .select('id')
+    .maybeSingle()
   if (error) fail(error, 'Не удалось сохранить оценку')
+  if (!data) fail({ message: 'denied' }, 'Не удалось сохранить оценку. Обновите политику RLS для жителя или обратитесь в УК.')
 }

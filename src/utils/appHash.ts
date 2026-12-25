@@ -1,4 +1,4 @@
-export const APP_HASH_ROUTES = ['home', 'passes', 'news', 'tickets', 'residents'] as const
+export const APP_HASH_ROUTES = ['home', 'passes', 'allpasses', 'news', 'tickets', 'residents'] as const
 export type AppHashRoute = (typeof APP_HASH_ROUTES)[number]
 
 export function parseAppHash(): AppHashRoute | null {
@@ -20,10 +20,12 @@ export function ensureAppHash(defaultRoute: AppHashRoute) {
   }
 }
 
-export type UkTab = 'kpp' | 'residents' | 'news' | 'tickets'
+export type UkTab = 'kpp' | 'allpasses' | 'residents' | 'news' | 'tickets'
 
 export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
   switch (hash) {
+    case 'allpasses':
+      return 'allpasses'
     case 'residents':
       return 'residents'
     case 'news':
@@ -39,6 +41,8 @@ export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
 
 export function ukHashFromTab(tab: UkTab): AppHashRoute {
   switch (tab) {
+    case 'allpasses':
+      return 'allpasses'
     case 'residents':
       return 'residents'
     case 'news':
