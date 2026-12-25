@@ -12,12 +12,20 @@ export type ResidentMembership = {
   phone: string
 }
 
+export function isTransientNetworkError(message: string): boolean {
+  return /Нет связи|нет ответа|TimeoutError|failed to fetch|networkerror|load failed/i.test(message)
+}
+
 export function toUserError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : fallback
   if (/failed to fetch|networkerror|load failed|fetch/i.test(message)) {
     return 'Нет связи с сервером. Проверьте интернет и ключи Supabase.'
   }
   return message || fallback
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function rpcError(error: { message?: string; details?: string } | null, fallback: string): never {
@@ -91,18 +99,39 @@ export async function loginUk(email: string, password: string) {
   }
 }
 
-export async function loginResident(phone: string, password: string) {
+async function signInResidentOnce(phone: string, password: string) {
   const normalized = normalizePhone(phone)
   if (!normalized) throw new Error('Укажите корректный телефон')
   const supabase = requireSupabase()
-  const { error } = await supabase.auth.signInWithPassword({
-    email: residentAuthEmail(normalized),
-    password,
-  })
+  const { error } = await withTimeout(
+    supabase.auth.signInWithPassword({
+      email: residentAuthEmail(normalized),
+      password,
+    }),
+    28_000,
+    'Вход',
+  )
   if (error) {
     const message = toUserError(error, 'Неверный телефон или пароль')
     throw new Error(message.startsWith('Нет связи') ? message : 'Неверный телефон или пароль')
   }
+}
+
+/** До 3 попыток при обрывах сети (типично на мобильном LTE). */
+export async function loginResident(phone: string, password: string) {
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await signInResidentOnce(phone, password)
+      return
+    } catch (err) {
+      lastErr = err
+      const msg = err instanceof Error ? err.message : ''
+      if (!isTransientNetworkError(msg) || attempt === 2) throw err
+      await sleep(800 * (attempt + 1))
+    }
+  }
+  throw lastErr
 }
 
 export async function registerUk(email: string, password: string, secretWord: string) {
@@ -142,19 +171,11 @@ export async function activateResidentForSettlement(
       p_secret_word: secretWord,
       p_consent: consent,
     }),
-    15_000,
+    35_000,
     'activate_resident_for_settlement',
   )
   if (error) rpcError(error, 'Не удалось активировать аккаунт')
-  const normalized = normalizePhone(phone)
-  if (!normalized) throw new Error('Укажите корректный телефон')
-  const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: residentAuthEmail(normalized),
-    password,
-  })
-  if (signInError) {
-    rpcError(signInError, 'Вход после активации не удался')
-  }
+  await loginResident(phone, password)
 }
 
 export async function syncResidentMembershipsQuiet() {
@@ -206,7 +227,7 @@ async function fetchMyResidentSettlementsOnce(): Promise<ResidentMembership[]> {
 /** После входа: sync + RPC с повтором; не вызывать на экране логина (медленная сеть). */
 export async function loadResidentMembershipsAfterAuth(): Promise<ResidentMembership[]> {
   await syncResidentMembershipsQuiet()
-  const load = () => withTimeout(fetchMyResidentSettlementsOnce(), 22_000, 'Загрузка профиля')
+  const load = () => withTimeout(fetchMyResidentSettlementsOnce(), 35_000, 'Загрузка профиля')
   try {
     return await load()
   } catch (err) {

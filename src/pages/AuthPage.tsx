@@ -4,6 +4,7 @@ import {
   activateResidentForSettlement,
   checkWhitelistForSettlement,
   fetchSettlementById,
+  isTransientNetworkError,
   loginResident,
   loginUk,
   lookupResidentSettlements,
@@ -131,24 +132,22 @@ export function AuthPage() {
         await loginResident(DEMO_RESIDENT_PHONE, DEMO_RESIDENT_PASSWORD)
         return
       } catch (loginErr) {
-        try {
-          await activateResidentForSettlement(
-            TEST_SOSNA_SETTLEMENT_ID,
-            DEMO_RESIDENT_PHONE,
-            DEMO_RESIDENT_PASSWORD,
-            DEMO_RESIDENT_CODE_WORD,
-            true,
-          )
-          return
-        } catch (activateErr) {
-          const loginMessage =
-            loginErr instanceof Error ? loginErr.message : 'Неверный телефон или пароль'
-          const activateMessage =
-            activateErr instanceof Error ? activateErr.message : 'Активация не удалась'
+        const loginMessage = loginErr instanceof Error ? loginErr.message : 'Не удалось войти'
+        if (isTransientNetworkError(loginMessage)) {
           throw new Error(
-            `${loginMessage}. ${activateMessage}. Выполните supabase/patch-resident-secret-word-demo.sql в Supabase.`,
+            'С телефона не удалось связаться с Supabase (LTE/VPN/фильтры). На ПК вход уже работает — попробуйте Wi‑Fi или вручную: +7 (999) 555-44-33, пароль 123456.',
           )
         }
+        if (!/Неверный телефон|пароль/i.test(loginMessage)) {
+          throw loginErr
+        }
+        await activateResidentForSettlement(
+          TEST_SOSNA_SETTLEMENT_ID,
+          DEMO_RESIDENT_PHONE,
+          DEMO_RESIDENT_PASSWORD,
+          DEMO_RESIDENT_CODE_WORD,
+          true,
+        )
       }
     } catch (err) {
       setError(toUserError(err, 'Демо-житель недоступен. Выполните patch-resident-secret-word-demo.sql в Supabase.'))
