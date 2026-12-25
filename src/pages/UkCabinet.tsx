@@ -14,21 +14,19 @@ import {
 } from 'lucide-react'
 import { NewsBadgeTag } from '../components/NewsBadgeTag'
 import { PhotoField } from '../components/PhotoField'
-import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
+import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
 import {
   createSettlement,
   deleteNews,
   updateNews,
-  expireStalePasses,
   fetchNews,
   fetchPasses,
   fetchTickets,
   fetchVehicles,
   fetchWhitelist,
   importWhitelist,
-  inviteUrl,
-  markPassUsed,
+  communityInviteUrl,
   resetResidentPassword,
   setNewsPinned,
   todayIsoDate,
@@ -69,11 +67,11 @@ import { markInviteCopied } from '../utils/ukOnboarding'
 import {
   formatPassSchedule,
   isPassCoversDate,
-  isPassExpiredByDate,
 } from '../utils/passDisplay'
 import {
   formatNewsDateTime,
   formatPhoneDisplay,
+  platesMatchSearch,
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
@@ -94,7 +92,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [newsFormFocus, setNewsFormFocus] = useState(false)
   const [checklistRefresh, setChecklistRefresh] = useState(0)
-  const [passSubTab, setPassSubTab] = useState<'today' | 'all'>('today')
+  const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
   const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -154,7 +152,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   useEffect(() => {
     void reloadSettlements()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить территории'))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить сообщества'))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -184,8 +182,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   async function copyInvite() {
     if (!selected) return
-    await navigator.clipboard.writeText(inviteUrl(selected.invite_code))
-    setNotice('Ссылка скопирована')
+    await navigator.clipboard.writeText(communityInviteUrl(selected.settlement_id))
+    setNotice('Ссылка на сервис скопирована')
   }
 
   return (
@@ -205,7 +203,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 writeUkSettlementId(event.target.value)
               }}
             >
-              {settlements.length === 0 && <option value="">Нет территорий</option>}
+              {settlements.length === 0 && <option value="">Нет сообществ</option>}
               {settlements.map((row) => (
                 <option key={row.settlement_id} value={row.settlement_id}>
                   {row.settlement_name}
@@ -218,7 +216,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
             >
               <Plus className="h-4 w-4" aria-hidden />
-              Создать новую территорию
+              + Новое сообщество
             </button>
             <button
               type="button"
@@ -227,7 +225,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:opacity-50"
             >
               <Copy className="h-4 w-4" aria-hidden />
-              Скопировать ссылку доступа
+              Скопировать ссылку на сервис
             </button>
             <button
               type="button"
@@ -248,8 +246,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {!loading && !selected && (
           <section className="rounded-3xl bg-white p-6 shadow-sm">
-            <h1 className="text-2xl font-semibold text-pine-900">Создайте первую территорию</h1>
-            <p className="mt-2 text-stone-600">После создания появится ссылка с кодом доступа для жителей.</p>
+            <h1 className="text-2xl font-semibold text-pine-900">Создайте первое сообщество</h1>
+            <p className="mt-2 text-stone-600">После создания появится приветственная новость и ссылка для жителей.</p>
           </section>
         )}
 
@@ -283,7 +281,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               <HomePanel
                 settlementId={selected.settlement_id}
                 settlementName={selected.settlement_name}
-                inviteCode={selected.invite_code}
                 onNavigate={navigateUk}
                 onNotice={setNotice}
                 checklistRefresh={checklistRefresh}
@@ -297,7 +294,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               <ResidentsPanel
                 settlementId={selected.settlement_id}
                 settlementName={selected.settlement_name}
-                inviteCode={selected.invite_code}
                 onNotice={setNotice}
               />
             )}
@@ -357,28 +353,28 @@ function CreateSettlementModal({
       const created = await createSettlement(cleanName, cleanContacts)
       await onCreated(created.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось создать территорию')
+      setError(err instanceof Error ? err.message : 'Не удалось создать сообщество')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal title="Новая территория" onClose={onClose}>
+    <Modal title="Новое сообщество" onClose={onClose}>
       <form className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
-          Название КП
+          Название сообщества *
           <input
             className={inputClass}
             value={name}
             onChange={(event) => setName(event.target.value)}
             required
             maxLength={100}
-            placeholder="Например: КП «Сосновый берег»"
+            placeholder="Например: Сосновый берег"
           />
         </label>
         <label className="block text-sm font-medium">
-          Контакты УК для жителей
+          Контакты УК для жителей *
           <input
             className={inputClass}
             value={contacts}
@@ -402,7 +398,6 @@ type HomeModal = 'resident' | 'news' | 'invite' | null
 function HomePanel({
   settlementId,
   settlementName,
-  inviteCode,
   onNavigate,
   onNotice,
   checklistRefresh,
@@ -410,7 +405,6 @@ function HomePanel({
 }: {
   settlementId: string
   settlementName: string
-  inviteCode: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
   onNotice: (message: string) => void
   checklistRefresh: number
@@ -440,7 +434,7 @@ function HomePanel({
   const kpis = [
     { label: 'Машины на сегодня', value: carsToday, action: () => onNavigate('passes', { passSubTab: 'today' }) },
     { label: 'Новые обращения', value: newTickets, action: () => onNavigate('tickets', { ticketFilter: 'new' }) },
-    { label: 'Жители в реестре', value: residentTotal, action: () => onNavigate('residents') },
+    { label: 'Жители в списке', value: residentTotal, action: () => onNavigate('residents') },
   ] as const
 
   return (
@@ -467,7 +461,6 @@ function HomePanel({
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
-        inviteCode={inviteCode}
         refreshKey={checklistRefresh}
         onOpenResidents={() => setModal('resident')}
         onOpenNews={() => setModal('news')}
@@ -516,7 +509,6 @@ function HomePanel({
           <ResidentInviteCard
             settlementId={settlementId}
             settlementName={settlementName}
-            inviteCode={inviteCode}
             onCopied={() => {
               markInviteCopied(settlementId)
               onNotice('Текст скопирован!')
@@ -535,8 +527,8 @@ function PassesPanel({
   onSubTabChange,
 }: {
   settlementId: string
-  subTab: 'today' | 'all'
-  onSubTabChange: (tab: 'today' | 'all') => void
+  subTab: 'today' | 'all' | 'permanent'
+  onSubTabChange: (tab: 'today' | 'all' | 'permanent') => void
 }) {
   const [query, setQuery] = useState('')
   const [passes, setPasses] = useState<GuestPass[]>([])
@@ -548,7 +540,6 @@ function PassesPanel({
   async function load() {
     setError('')
     try {
-      await expireStalePasses(settlementId).catch(() => undefined)
       const [passRows, vehicleRows, whitelistRows] = await Promise.all([
         fetchPasses(settlementId),
         fetchVehicles(settlementId),
@@ -581,19 +572,13 @@ function PassesPanel({
     [passes],
   )
 
-  const list = subTab === 'today' ? todayPasses : allPassesSorted
-  const filtered = list.filter((pass) => passMatchesUkSearch(pass, query, nameMap))
+  const filteredPasses = (subTab === 'today' ? todayPasses : allPassesSorted).filter((pass) =>
+    passMatchesUkSearch(pass, query, nameMap),
+  )
 
-  async function admit(pass: GuestPass, late = false) {
-    await markPassUsed(pass.id, late ? 'Опоздание' : undefined)
-    await load()
-  }
-
-  function passBadge(pass: GuestPass) {
-    const expired = isPassExpiredByDate(pass, today)
-    const status = expired && pass.status === 'active' ? 'expired' : pass.status
-    return passStatusLabel(status)
-  }
+  const filteredVehicles = vehicles.filter(
+    (vehicle) => !query.trim() || platesMatchSearch(vehicle.plate_number, query),
+  )
 
   return (
     <section className="space-y-4">
@@ -601,75 +586,44 @@ function PassesPanel({
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <PassesSearchField query={query} onQueryChange={setQuery} />
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => onSubTabChange('today')}
-          className={`rounded-xl px-3 py-2 text-sm ${subTab === 'today' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
-        >
-          Машины на сегодня
-        </button>
-        <button
-          type="button"
-          onClick={() => onSubTabChange('all')}
-          className={`rounded-xl px-3 py-2 text-sm ${subTab === 'all' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
-        >
-          Все пропуска
-        </button>
+        {(
+          [
+            ['today', 'Машины на сегодня'],
+            ['all', 'Все пропуска'],
+            ['permanent', 'Постоянные авто'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSubTabChange(id)}
+            className={`rounded-xl px-3 py-2 text-sm ${subTab === id ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="space-y-3">
-        {filtered.length === 0 && <p className="text-stone-500">Пропусков не найдено.</p>}
-        {filtered.map((pass) => {
-          const badge = passBadge(pass)
-          const expired = isPassExpiredByDate(pass, today)
-          return (
-            <article
-              key={pass.id}
-              className={`rounded-2xl border p-4 ${expired && subTab === 'today' ? 'border-red-200 bg-red-50' : 'border-stone-200 bg-white'}`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-lg font-semibold text-pine-900">
-                    {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number || 'Без номера'}
-                  </p>
-                  <p className="text-sm text-stone-600">
-                    {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок №{pass.unit}
-                  </p>
-                  <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
-                  {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
-                </div>
-                <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
-              </div>
-              {subTab === 'today' && pass.status !== 'used' && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {!expired && (
-                    <button
-                      type="button"
-                      onClick={() => void admit(pass)}
-                      className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
-                    >
-                      Пропустить
-                    </button>
-                  )}
-                  {expired && (
-                    <button
-                      type="button"
-                      onClick={() => void admit(pass, true)}
-                      className="rounded-xl bg-amber-600 px-3 py-2 text-sm font-medium text-white"
-                    >
-                      Пропустить (Опоздание)
-                    </button>
-                  )}
-                </div>
-              )}
+      {subTab !== 'permanent' && (
+        <div className="space-y-3">
+          {filteredPasses.length === 0 && <p className="text-stone-500">Пропусков не найдено.</p>}
+          {filteredPasses.map((pass) => (
+            <article key={pass.id} className="rounded-2xl border border-stone-200 bg-white p-4">
+              <p className="text-lg font-semibold text-pine-900">
+                {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number || 'Без номера'}
+              </p>
+              <p className="text-sm text-stone-600">
+                {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок №{pass.unit}
+              </p>
+              <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
+              {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
             </article>
-          )
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
-      <details className="rounded-2xl border border-stone-200 bg-white p-4">
-        <summary className="cursor-pointer text-sm font-medium text-pine-900">Белый список постоянных авто</summary>
-        <div className="mt-3 overflow-x-auto">
+      {subTab === 'permanent' && (
+        <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-pine-50 text-pine-900">
               <tr>
@@ -679,7 +633,14 @@ function PassesPanel({
               </tr>
             </thead>
             <tbody>
-              {vehicles.map((vehicle) => (
+              {filteredVehicles.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="px-4 py-4 text-stone-500">
+                    Постоянных авто не найдено.
+                  </td>
+                </tr>
+              )}
+              {filteredVehicles.map((vehicle) => (
                 <tr key={vehicle.id} className="border-t border-stone-100">
                   <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
                   <td className="px-4 py-3">№{vehicle.unit}</td>
@@ -689,7 +650,7 @@ function PassesPanel({
             </tbody>
           </table>
         </div>
-      </details>
+      )}
     </section>
   )
 }
@@ -715,12 +676,10 @@ function PassesSearchField({ query, onQueryChange }: { query: string; onQueryCha
 function ResidentsPanel({
   settlementId,
   settlementName,
-  inviteCode,
   onNotice,
 }: {
   settlementId: string
   settlementName: string
-  inviteCode: string
   onNotice: (message: string) => void
 }) {
   const [rows, setRows] = useState<WhitelistResident[]>([])
@@ -758,7 +717,6 @@ function ResidentsPanel({
       <ResidentInviteCard
         settlementId={settlementId}
         settlementName={settlementName}
-        inviteCode={inviteCode}
         onCopied={() => onNotice('Текст скопирован!')}
       />
       {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
@@ -814,7 +772,7 @@ function ResidentsPanel({
                     onClick={() =>
                       void resetResidentPassword(row.id)
                         .then(load)
-                        .then(() => setNotice('Пароль сброшен. Житель задаст новый пароль по ссылке с кодом доступа.'))
+                        .then(() => setNotice('Пароль сброшен. Житель задаст новый пароль через «Первый вход».'))
                         .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
                     }
                   >

@@ -9,7 +9,13 @@ import type {
   WhitelistResident,
 } from './types'
 import { toUserError } from './authApi'
-import { isTestSosnaSettlement } from '../utils/ukOnboarding'
+import {
+  AUTO_WELCOME_NEWS_BODY,
+  AUTO_WELCOME_NEWS_TITLE,
+  communityServiceUrl,
+  isTestSosnaSettlement,
+} from '../utils/ukOnboarding'
+import { encodeNewsBody } from '../utils/newsBadge'
 
 function fail(error: { message?: string } | null, fallback: string): never {
   throw new Error(toUserError(error?.message || fallback, fallback))
@@ -31,12 +37,8 @@ export function makeInviteCode(): string {
   return code
 }
 
-export function inviteUrl(inviteCode: string): string {
-  const url = new URL(window.location.href)
-  url.search = ''
-  url.hash = ''
-  url.searchParams.set('invite', inviteCode)
-  return url.toString()
+export function communityInviteUrl(settlementId: string): string {
+  return communityServiceUrl(settlementId)
 }
 
 export async function expireStalePasses(settlementId: string) {
@@ -87,10 +89,18 @@ export async function createSettlement(name: string, ukContacts: string) {
       })
       .select('id, name, invite_code, uk_contacts')
       .single()
-    if (!error && data) return data
-    if (error && !/duplicate|unique/i.test(error.message)) fail(error, 'Не удалось создать территорию')
+    if (!error && data) {
+      await createNews(
+        data.id,
+        AUTO_WELCOME_NEWS_TITLE,
+        encodeNewsBody('announcement', AUTO_WELCOME_NEWS_BODY),
+        true,
+      )
+      return data
+    }
+    if (error && !/duplicate|unique/i.test(error.message)) fail(error, 'Не удалось создать сообщество')
   }
-  throw new Error('Не удалось сгенерировать уникальный код доступа')
+  throw new Error('Не удалось создать сообщество')
 }
 
 export async function fetchWhitelist(settlementId: string): Promise<WhitelistResident[]> {
@@ -342,7 +352,7 @@ export async function deleteNews(id: string) {
 /** Сброс чек-листа онбординга: только тестовая территория «Сосновый берег». */
 export async function resetTestUkOnboarding(settlementId: string) {
   if (!isTestSosnaSettlement(settlementId)) {
-    throw new Error('Сброс доступен только для тестовой территории «Сосновый берег»')
+    throw new Error('Сброс доступен только для тестового сообщества «Сосновый берег»')
   }
   const supabase = requireSupabase()
   const { error: newsError } = await supabase.from('news').delete().eq('settlement_id', settlementId)

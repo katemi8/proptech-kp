@@ -20,7 +20,7 @@ export function formatPassSchedule(pass: GuestPass): string {
 }
 
 export function isPassRelevantForHome(pass: GuestPass, today: string): boolean {
-  return pass.status === 'active' && passEndDate(pass) >= today
+  return passEndDate(pass) >= today
 }
 
 export function isPassCoversDate(pass: GuestPass, date: string): boolean {
