@@ -37,20 +37,32 @@ export function MobileBottomNav({
               key={id}
               type="button"
               onClick={() => onSelect(id)}
-              className={`relative flex min-h-[3.25rem] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 ${
-                active ? 'font-semibold text-pine-800' : 'text-stone-500'
+              aria-current={active ? 'page' : undefined}
+              className={`relative mx-0.5 flex min-h-[3.25rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition-colors ${
+                active
+                  ? 'bg-pine-100 font-semibold text-pine-800 shadow-sm ring-1 ring-pine-200/80'
+                  : 'text-stone-500 hover:bg-stone-50'
               }`}
             >
-              <Icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="block w-full max-w-full truncate text-center text-[9px] leading-tight sm:text-[10px]">
-                {label}
-              </span>
-              {badge && !active && (
-                <span
-                  className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white sm:right-2"
+              <span className="relative inline-flex shrink-0">
+                <Icon
+                  className={`h-5 w-5 ${active ? 'text-pine-700' : 'text-stone-500'}`}
                   aria-hidden
                 />
-              )}
+                {badge && !active && (
+                  <span
+                    className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+                    aria-hidden
+                  />
+                )}
+              </span>
+              <span
+                className={`block w-full max-w-full truncate text-center text-[9px] leading-tight sm:text-[10px] ${
+                  active ? 'text-pine-900' : ''
+                }`}
+              >
+                {label}
+              </span>
             </button>
           )
         })}
