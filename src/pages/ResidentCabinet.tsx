@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Home, List, LogOut, Megaphone, Plus, Ticket, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
-import { fetchMyResidentSettlements } from '../lib/authApi'
+import { loadResidentMembershipsAfterAuth, type ResidentMembership } from '../lib/authApi'
 import {
   addVehicle,
   createPass,
@@ -41,7 +41,6 @@ import {
 import { hasUnreadNews, markNewsTabSeen } from '../utils/newsActivity'
 import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
 import { formatUnitLabel } from '../utils/unitDisplay'
-import { withTimeout } from '../utils/withTimeout'
 import { formatNewsDateTime, formatPlateDisplay, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 import {
@@ -50,7 +49,7 @@ import {
   writeResidentSettlementId,
 } from '../utils/settlementStorage'
 
-type Membership = Awaited<ReturnType<typeof fetchMyResidentSettlements>>[number]
+type Membership = ResidentMembership
 
 export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [rows, setRows] = useState<Membership[]>([])
@@ -65,7 +64,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   const multipleCommunities = rows.length > 1
 
   useEffect(() => {
-    void withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
+    void loadResidentMembershipsAfterAuth()
       .then((data) => {
         setRows(data)
         if (data.length === 1) {

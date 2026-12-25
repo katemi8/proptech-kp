@@ -1,7 +1,16 @@
 import { requireSupabase, residentAuthEmail } from './supabase'
 import type { SettlementPublic, WhitelistHit } from './types'
 import { normalizePhone } from '../utils/validation'
-import { withTimeout } from '../utils/withTimeout'
+import { TimeoutError, withTimeout } from '../utils/withTimeout'
+
+export type ResidentMembership = {
+  settlement_id: string
+  settlement_name: string
+  uk_contacts: string
+  unit: string
+  full_name: string | null
+  phone: string
+}
 
 export function toUserError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : fallback
@@ -94,20 +103,6 @@ export async function loginResident(phone: string, password: string) {
     const message = toUserError(error, 'Неверный телефон или пароль')
     throw new Error(message.startsWith('Нет связи') ? message : 'Неверный телефон или пароль')
   }
-  await ensureResidentMembershipsAfterSignIn()
-}
-
-async function ensureResidentMembershipsAfterSignIn() {
-  const supabase = requireSupabase()
-  let memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
-  if (memberships.length === 0) {
-    await withTimeout(supabase.rpc('sync_resident_memberships'), 12_000, 'sync_resident_memberships')
-    memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
-  }
-  if (memberships.length === 0) {
-    await supabase.auth.signOut()
-    throw new Error('Доступ сброшен. Задайте новый пароль во вкладке «Регистрация» или обратитесь в УК.')
-  }
 }
 
 export async function registerUk(email: string, password: string, secretWord: string) {
@@ -160,7 +155,76 @@ export async function activateResidentForSettlement(
   if (signInError) {
     rpcError(signInError, 'Вход после активации не удался')
   }
-  await ensureResidentMembershipsAfterSignIn()
+}
+
+export async function syncResidentMembershipsQuiet() {
+  const supabase = requireSupabase()
+  try {
+    await withTimeout(supabase.rpc('sync_resident_memberships'), 15_000, 'sync_resident_memberships')
+  } catch {
+    /* не блокируем UI */
+  }
+}
+
+async function fetchMyResidentSettlementsViaRest(): Promise<ResidentMembership[]> {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase
+    .from('whitelist_residents')
+    .select('settlement_id, unit, full_name, phone, settlements!inner(name, uk_contacts)')
+    .eq('is_activated', true)
+
+  if (error) {
+    rpcError(error, 'Не удалось загрузить сообщество жителя')
+  }
+
+  return (data ?? []).map((row) => {
+    const settlement = row.settlements as { name: string; uk_contacts: string } | { name: string; uk_contacts: string }[]
+    const meta = Array.isArray(settlement) ? settlement[0] : settlement
+    return {
+      settlement_id: row.settlement_id,
+      settlement_name: meta?.name ?? '',
+      uk_contacts: meta?.uk_contacts ?? '',
+      unit: row.unit,
+      full_name: row.full_name,
+      phone: row.phone,
+    }
+  })
+}
+
+async function fetchMyResidentSettlementsOnce(): Promise<ResidentMembership[]> {
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.rpc('get_my_resident_settlements')
+  if (!error) {
+    return (data ?? []) as ResidentMembership[]
+  }
+  if (/function|does not exist|42883/i.test(error.message ?? '')) {
+    return fetchMyResidentSettlementsViaRest()
+  }
+  rpcError(error, 'Не удалось загрузить сообщество жителя')
+}
+
+/** После входа: sync + RPC с повтором; не вызывать на экране логина (медленная сеть). */
+export async function loadResidentMembershipsAfterAuth(): Promise<ResidentMembership[]> {
+  await syncResidentMembershipsQuiet()
+  const load = () => withTimeout(fetchMyResidentSettlementsOnce(), 22_000, 'Загрузка профиля')
+  try {
+    return await load()
+  } catch (err) {
+    if (err instanceof TimeoutError) {
+      await syncResidentMembershipsQuiet()
+      try {
+        return await load()
+      } catch (retryErr) {
+        throw new Error(
+          toUserError(
+            retryErr,
+            'Медленный ответ Supabase. Проверьте интернет или повторите позже.',
+          ),
+        )
+      }
+    }
+    throw err
+  }
 }
 
 export async function recoverResident(phone: string, secretWord: string, newPassword: string) {
@@ -174,17 +238,7 @@ export async function recoverResident(phone: string, secretWord: string, newPass
 }
 
 export async function fetchMyResidentSettlements() {
-  const supabase = requireSupabase()
-  const { data, error } = await supabase.rpc('get_my_resident_settlements')
-  if (error) rpcError(error, 'Не удалось загрузить сообщество жителя')
-  return (data ?? []) as Array<{
-    settlement_id: string
-    settlement_name: string
-    uk_contacts: string
-    unit: string
-    full_name: string | null
-    phone: string
-  }>
+  return fetchMyResidentSettlementsOnce()
 }
 
 export async function fetchMyUkSettlements() {
