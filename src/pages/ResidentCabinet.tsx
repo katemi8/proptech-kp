@@ -19,6 +19,7 @@ import {
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { CabinetHeader, CabinetMain, CabinetShell } from '../components/CabinetShell'
 import { MobileBottomNav } from '../components/MobileBottomNav'
 import { PageLoader } from '../components/PageLoader'
 import { NewsDetailModal } from '../components/NewsDetailModal'
@@ -125,27 +126,23 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   }, [selected, tab])
 
   return (
-    <div className="min-h-svh max-w-[100vw] overflow-x-hidden bg-sand-50 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
-      <header className="border-b border-pine-100 bg-white">
-        <div className="mx-auto flex max-w-lg items-start justify-between gap-3 px-4 py-4">
-          <div>
-            <p className="text-lg font-semibold text-pine-900">
-              {selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
-            </p>
-            {selected && <p className="text-base text-stone-600">Участок {formatUnitLabel(selected.unit)}</p>}
-          </div>
+    <CabinetShell>
+      <CabinetHeader
+        title={selected ? `Сообщество «${selected.settlement_name}»` : 'Кабинет жителя'}
+        subtitle={selected ? `Участок ${formatUnitLabel(selected.unit)}` : undefined}
+        actions={
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-300 px-3 py-2"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-300 px-2.5 py-2 text-sm"
           >
-            <LogOut className="h-4 w-4" aria-hidden />
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden />
             Выйти
           </button>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="mx-auto max-w-lg px-4 py-5">
+      <CabinetMain>
         {loading && <PageLoader compact label="Загружаем профиль…" />}
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
 
@@ -167,7 +164,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
         {selected && !multipleCommunities && !loading && tab === 'tickets' && (
           <TicketsTab membership={selected} />
         )}
-      </main>
+      </CabinetMain>
 
       {selected && !loading && (
         <MobileBottomNav
@@ -177,11 +174,11 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
             { id: 'home', label: 'Главная', icon: Home },
             { id: 'passes', label: 'Пропуска', icon: List },
             { id: 'news', label: 'Новости', icon: Megaphone, badge: newsTabDot && tab !== 'news' },
-            { id: 'tickets', label: 'Обращения', icon: Ticket, badge: ticketsTabDot && tab !== 'tickets' },
+            { id: 'tickets', label: 'Заявки', icon: Ticket, badge: ticketsTabDot && tab !== 'tickets' },
           ]}
         />
       )}
-    </div>
+    </CabinetShell>
   )
 }
 
@@ -222,7 +219,7 @@ function HomeTab({
 
       {newsPreview.length > 0 && (
         <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
-          <h2 className="text-lg font-semibold text-pine-900">Важные новости</h2>
+          <h2 className="text-base font-semibold text-pine-900 sm:text-lg">Важные новости</h2>
           <div className="flex w-full flex-col gap-2">
             {newsPreview.map((item) => (
               <ResidentNewsCard key={item.id} item={item} compact onOpen={setNewsDetail} />
@@ -235,16 +232,22 @@ function HomeTab({
       )}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-pine-900">Актуальные пропуска</h2>
-          <button type="button" onClick={onAllPasses} className="text-sm font-medium text-pine-700 underline">
-            Все пропуска →
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <h2 className="min-w-0 flex-1 text-base font-semibold leading-snug text-pine-900 sm:text-lg">
+            Актуальные пропуска
+          </h2>
+          <button
+            type="button"
+            onClick={onAllPasses}
+            className="shrink-0 whitespace-nowrap text-xs font-medium text-pine-700 underline sm:text-sm"
+          >
+            Все →
           </button>
         </div>
         {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
         {homePasses.map((pass) => (
           <article key={pass.id} className="rounded-2xl bg-white p-4 shadow-sm">
-            <p className="text-lg font-semibold">
+            <p className="break-words text-base font-semibold sm:text-lg">
               {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
             </p>
             <p className="text-stone-600">{formatPassSchedule(pass)}</p>
