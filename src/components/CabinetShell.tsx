@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 
+type CabinetTitle = string | ReactNode
+
 /** Обёртка кабинета: ширина экрана, safe-area, без горизонтального скролла. */
 export function CabinetShell({
   children,
@@ -26,7 +28,7 @@ export function CabinetHeader({
   actions,
   maxWidthClass = 'max-w-lg md:max-w-3xl',
 }: {
-  title: string
+  title: CabinetTitle
   subtitle?: string
   center?: ReactNode
   actions?: ReactNode
@@ -38,7 +40,7 @@ export function CabinetHeader({
         className={`mx-auto box-border flex w-full flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4 md:flex-row md:items-center md:justify-between ${maxWidthClass}`}
       >
         <div className="min-w-0 md:max-w-[40%] md:flex-shrink-0">
-          <p className="text-base font-semibold leading-snug text-pine-900 break-words sm:text-lg">{title}</p>
+          <div className="text-base font-semibold leading-snug text-pine-900 break-words sm:text-lg">{title}</div>
           {subtitle && <p className="mt-0.5 text-sm text-stone-600 sm:text-base">{subtitle}</p>}
         </div>
         {center && <div className="hidden min-w-0 flex-1 justify-center md:flex">{center}</div>}
