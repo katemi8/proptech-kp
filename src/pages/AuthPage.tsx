@@ -393,6 +393,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="current-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       className={inputClass}
@@ -403,7 +405,7 @@ export function AuthPage() {
                     disabled={busy}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    Войти
+                    {busy ? 'Отправка...' : 'Войти'}
                   </button>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => void openForgot()}>
@@ -440,7 +442,7 @@ export function AuthPage() {
                       disabled={busy}
                       className="w-full rounded-xl border border-pine-700 px-4 py-3 font-medium text-pine-800 disabled:opacity-60"
                     >
-                      Проверить телефон
+                      {busy ? 'Отправка...' : 'Проверить телефон'}
                     </button>
                   </form>
                   <form name="resident-activate" onSubmit={onActivate} className="space-y-4">
@@ -454,6 +456,8 @@ export function AuthPage() {
                         type="password"
                         autoComplete="new-password"
                         required
+                        maxLength={64}
+                        placeholder="Минимум 6 символов"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                         className={inputClass}
@@ -466,6 +470,8 @@ export function AuthPage() {
                         type="password"
                         autoComplete="new-password"
                         required
+                        maxLength={64}
+                        placeholder="Минимум 6 символов"
                         value={passwordRepeat}
                         onChange={(event) => setPasswordRepeat(event.target.value)}
                         className={inputClass}
@@ -505,7 +511,7 @@ export function AuthPage() {
                       disabled={busy}
                       className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                     >
-                      Активировать аккаунт
+                      {busy ? 'Отправка...' : 'Активировать аккаунт'}
                     </button>
                   </form>
                   <button
@@ -568,6 +574,8 @@ export function AuthPage() {
                       id="invite-code"
                       name="invite"
                       autoComplete="off"
+                      maxLength={30}
+                      placeholder="Например: SOSNA-2026"
                       value={inviteInput}
                       onChange={(event) => setInviteInput(event.target.value.toUpperCase())}
                       className={inputClass}
@@ -579,7 +587,7 @@ export function AuthPage() {
                     disabled={busy}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    Продолжить
+                    {busy ? 'Отправка...' : 'Продолжить'}
                   </button>
                   <button
                     type="button"
@@ -601,6 +609,8 @@ export function AuthPage() {
                       type="email"
                       autoComplete="username"
                       required
+                      maxLength={100}
+                      placeholder="Например: uk@sosna.ru"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       className={inputClass}
@@ -613,6 +623,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="current-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       className={inputClass}
@@ -623,7 +635,7 @@ export function AuthPage() {
                     disabled={busy}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    Войти
+                    {busy ? 'Отправка...' : 'Войти'}
                   </button>
                   <div className="flex flex-wrap justify-between gap-2 text-sm">
                     <button type="button" className="min-h-11 text-pine-700 underline" onClick={() => setUkView('register')}>
@@ -646,6 +658,8 @@ export function AuthPage() {
                       type="email"
                       autoComplete="username"
                       required
+                      maxLength={100}
+                      placeholder="Например: uk@sosna.ru"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       className={inputClass}
@@ -658,6 +672,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="new-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       className={inputClass}
@@ -670,6 +686,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="new-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={passwordRepeat}
                       onChange={(event) => setPasswordRepeat(event.target.value)}
                       className={inputClass}
@@ -682,6 +700,8 @@ export function AuthPage() {
                       type="text"
                       autoComplete="off"
                       required
+                      maxLength={50}
+                      placeholder="Например: СОСНА2026"
                       value={secretWord}
                       onChange={(event) => setSecretWord(event.target.value)}
                       className={inputClass}
@@ -692,7 +712,7 @@ export function AuthPage() {
                     disabled={busy}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    Создать аккаунт
+                    {busy ? 'Отправка...' : 'Создать аккаунт'}
                   </button>
                   <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => setUkView('login')}>
                     Уже есть аккаунт
@@ -710,6 +730,8 @@ export function AuthPage() {
                       type="email"
                       autoComplete="username"
                       required
+                      maxLength={100}
+                      placeholder="Например: uk@sosna.ru"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       className={inputClass}
@@ -722,6 +744,8 @@ export function AuthPage() {
                       type="text"
                       autoComplete="off"
                       required
+                      maxLength={50}
+                      placeholder="Например: СОСНА2026"
                       value={secretWord}
                       onChange={(event) => setSecretWord(event.target.value)}
                       className={inputClass}
@@ -734,6 +758,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="new-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       className={inputClass}
@@ -746,6 +772,8 @@ export function AuthPage() {
                       type="password"
                       autoComplete="new-password"
                       required
+                      maxLength={64}
+                      placeholder="Минимум 6 символов"
                       value={passwordRepeat}
                       onChange={(event) => setPasswordRepeat(event.target.value)}
                       className={inputClass}
@@ -756,7 +784,7 @@ export function AuthPage() {
                     disabled={busy}
                     className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60"
                   >
-                    Сохранить новый пароль
+                    {busy ? 'Сохранение...' : 'Сохранить новый пароль'}
                   </button>
                   <button type="button" className="min-h-11 text-sm text-pine-700 underline" onClick={() => setUkView('login')}>
                     Назад ко входу

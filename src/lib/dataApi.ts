@@ -275,6 +275,12 @@ export async function deleteNews(id: string) {
   if (error) fail(error, 'Не удалось удалить новость')
 }
 
+export async function updateNews(id: string, title: string, content: string, pinned: boolean) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.from('news').update({ title, content, is_pinned: pinned }).eq('id', id)
+  if (error) fail(error, 'Не удалось обновить новость')
+}
+
 export async function fetchTickets(settlementId: string, phone?: string): Promise<Ticket[]> {
   const supabase = requireSupabase()
   let query = supabase

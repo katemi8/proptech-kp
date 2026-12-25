@@ -1,0 +1,77 @@
+export const APP_HASH_ROUTES = ['home', 'passes', 'news', 'tickets', 'residents'] as const
+export type AppHashRoute = (typeof APP_HASH_ROUTES)[number]
+
+export function parseAppHash(): AppHashRoute | null {
+  const match = window.location.hash.match(/^#\/?([^?&#]+)/)
+  if (!match) return null
+  const route = match[1] as AppHashRoute
+  return APP_HASH_ROUTES.includes(route) ? route : null
+}
+
+export function writeAppHash(route: AppHashRoute) {
+  const target = `#/${route}`
+  if (window.location.hash !== target) window.location.hash = target
+}
+
+export function ensureAppHash(defaultRoute: AppHashRoute) {
+  if (!parseAppHash()) {
+    const base = `${window.location.pathname}${window.location.search}`
+    window.history.replaceState(null, '', `${base}#/${defaultRoute}`)
+  }
+}
+
+export type UkTab = 'kpp' | 'residents' | 'news' | 'tickets'
+
+export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
+  switch (hash) {
+    case 'residents':
+      return 'residents'
+    case 'news':
+      return 'news'
+    case 'tickets':
+      return 'tickets'
+    case 'home':
+    case 'passes':
+    default:
+      return 'kpp'
+  }
+}
+
+export function ukHashFromTab(tab: UkTab): AppHashRoute {
+  switch (tab) {
+    case 'residents':
+      return 'residents'
+    case 'news':
+      return 'news'
+    case 'tickets':
+      return 'tickets'
+    case 'kpp':
+      return 'passes'
+  }
+}
+
+export type ResidentTab = 'passes' | 'news' | 'tickets'
+
+export function residentTabFromHash(hash: AppHashRoute | null): ResidentTab {
+  switch (hash) {
+    case 'news':
+      return 'news'
+    case 'tickets':
+      return 'tickets'
+    case 'home':
+    case 'passes':
+    default:
+      return 'passes'
+  }
+}
+
+export function residentHashFromTab(tab: ResidentTab): AppHashRoute {
+  switch (tab) {
+    case 'news':
+      return 'news'
+    case 'tickets':
+      return 'tickets'
+    case 'passes':
+      return 'home'
+  }
+}

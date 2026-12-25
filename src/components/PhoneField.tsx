@@ -29,7 +29,8 @@ export function PhoneField({
         inputMode="tel"
         autoComplete={autoComplete}
         required={required}
-        placeholder="+7 (999) 999-99-99"
+        placeholder="Например: +7 (999) 123-45-67"
+        maxLength={18}
         value={value}
         onChange={(event) => onChange(formatPhoneMask(event.target.value))}
         className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base outline-none ring-pine-600 focus:ring-2"
