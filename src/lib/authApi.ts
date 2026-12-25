@@ -117,6 +117,7 @@ export async function activateResidentForSettlement(
   settlementId: string,
   phone: string,
   password: string,
+  secretWord: string,
   consent: boolean,
 ) {
   const supabase = requireSupabase()
@@ -124,10 +125,21 @@ export async function activateResidentForSettlement(
     p_settlement_id: settlementId,
     p_phone: phone,
     p_password: password,
+    p_secret_word: secretWord,
     p_consent: consent,
   })
   if (error) rpcError(error, 'Не удалось активировать аккаунт')
   await loginResident(phone, password)
+}
+
+export async function recoverResident(phone: string, secretWord: string, newPassword: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.rpc('recover_resident_account', {
+    p_phone: phone,
+    p_secret_word: secretWord,
+    p_new_password: newPassword,
+  })
+  if (error) rpcError(error, 'Не удалось восстановить пароль')
 }
 
 export async function fetchMyResidentSettlements() {

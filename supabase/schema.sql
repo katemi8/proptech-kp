@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS public.whitelist_residents (
   UNIQUE (settlement_id, phone)
 );
 
+ALTER TABLE public.whitelist_residents
+  ADD COLUMN IF NOT EXISTS secret_word_hash_or_text text;
+
 CREATE TABLE IF NOT EXISTS public.permanent_vehicles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   settlement_id uuid NOT NULL REFERENCES public.settlements (id) ON DELETE CASCADE,
@@ -844,10 +847,13 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.activate_resident_for_settlement(uuid, text, text, boolean);
+
 CREATE OR REPLACE FUNCTION public.activate_resident_for_settlement(
   p_settlement_id uuid,
   p_phone text,
   p_password text,
+  p_secret_word text,
   p_consent boolean
 )
 RETURNS jsonb
@@ -867,6 +873,9 @@ BEGIN
   END IF;
   IF length(coalesce(p_password, '')) < 6 THEN
     RAISE EXCEPTION 'Пароль должен быть не короче 6 символов';
+  END IF;
+  IF length(trim(coalesce(p_secret_word, ''))) < 3 THEN
+    RAISE EXCEPTION 'Кодовое слово должно быть не короче 3 символов';
   END IF;
   IF v_phone IS NULL THEN
     RAISE EXCEPTION 'Укажите корректный телефон';
@@ -900,7 +909,8 @@ BEGIN
   UPDATE public.whitelist_residents
   SET is_activated = true,
       must_reactivate = false,
-      resident_user_id = v_user_id
+      resident_user_id = v_user_id,
+      secret_word_hash_or_text = extensions.crypt(trim(p_secret_word), extensions.gen_salt('bf'))
   WHERE id = v_row.id;
   RETURN jsonb_build_object(
     'ok', true,
@@ -908,6 +918,52 @@ BEGIN
     'settlement_id', v_settlement.id,
     'existing_account', false
   );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.recover_resident_account(
+  p_phone text,
+  p_secret_word text,
+  p_new_password text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, extensions
+AS $$
+DECLARE
+  v_phone text := public.normalize_phone(p_phone);
+  v_row public.whitelist_residents%ROWTYPE;
+  v_mismatch constant text :=
+    'Неверный номер телефона или кодовое слово. Пожалуйста, обратитесь в вашу управляющую компанию для сброса пароля';
+BEGIN
+  IF length(coalesce(p_new_password, '')) < 6 THEN
+    RAISE EXCEPTION 'Пароль должен быть не короче 6 символов';
+  END IF;
+  IF v_phone IS NULL THEN
+    RAISE EXCEPTION '%', v_mismatch;
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.whitelist_residents w
+  WHERE w.phone = v_phone
+    AND w.is_activated = true
+    AND w.resident_user_id IS NOT NULL
+    AND w.secret_word_hash_or_text IS NOT NULL
+    AND w.secret_word_hash_or_text = extensions.crypt(trim(p_secret_word), w.secret_word_hash_or_text)
+  ORDER BY w.created_at
+  LIMIT 1;
+
+  IF v_row.id IS NULL THEN
+    RAISE EXCEPTION '%', v_mismatch;
+  END IF;
+
+  UPDATE auth.users
+  SET encrypted_password = extensions.crypt(p_new_password, extensions.gen_salt('bf')),
+      updated_at = now()
+  WHERE id = v_row.resident_user_id;
+
+  RETURN jsonb_build_object('ok', true);
 END;
 $$;
 
@@ -925,7 +981,8 @@ GRANT EXECUTE ON FUNCTION public.lookup_resident_settlements(text) TO anon, auth
 GRANT EXECUTE ON FUNCTION public.register_uk_account(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.recover_uk_account(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.activate_resident_account(text, text, text, boolean) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.activate_resident_for_settlement(uuid, text, text, boolean) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.activate_resident_for_settlement(uuid, text, text, text, boolean) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.recover_resident_account(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sync_resident_memberships() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_resident_settlements() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_uk_settlements() TO authenticated;
@@ -1019,20 +1076,63 @@ END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Seed: демо-житель (1 сообщество «Сосновый берег»), +7 (999) 555-44-33
+-- Seed: демо УК + демо-житель (только «Сосновый берег»)
 -- -----------------------------------------------------------------------------
 
-DELETE FROM public.whitelist_residents
-WHERE phone = '+79995554433'
-  AND settlement_id <> '11111111-1111-4111-8111-111111111111';
+DO $$
+DECLARE
+  v_uk_id uuid := '22222222-2222-4222-8222-222222222222';
+  v_demo_resident_id uuid := '55555555-5555-4555-8555-555555555555';
+  v_sosna uuid := '11111111-1111-4111-8111-111111111111';
+BEGIN
+  v_uk_id := public._ensure_auth_user(v_uk_id, 'uk@sosna.ru', '123456', true);
 
-INSERT INTO public.whitelist_residents (settlement_id, unit, phone, full_name, is_activated, resident_user_id)
-VALUES (
-  '11111111-1111-4111-8111-111111111111',
-  '15',
-  '+79995554433',
-  'Смирнова Елена Викторовна',
-  false,
-  NULL
-)
-ON CONFLICT (settlement_id, phone) DO NOTHING;
+  INSERT INTO public.uk_profiles (id, email, secret_word_hash_or_text)
+  VALUES (v_uk_id, 'uk@sosna.ru', extensions.crypt('СОСНА', extensions.gen_salt('bf')))
+  ON CONFLICT (id) DO UPDATE
+    SET email = excluded.email,
+        secret_word_hash_or_text = excluded.secret_word_hash_or_text;
+
+  INSERT INTO public.settlements (id, name, invite_code, uk_contacts, uk_user_id)
+  VALUES (v_sosna, 'Сосновый берег', 'SOSNA-2026', '+7 (495) 000-11-22', v_uk_id)
+  ON CONFLICT (id) DO UPDATE
+    SET uk_user_id = excluded.uk_user_id,
+        uk_contacts = excluded.uk_contacts;
+
+  v_demo_resident_id := public._ensure_auth_user(
+    v_demo_resident_id,
+    'r79995554433@resident.proptech.local',
+    '123456',
+    false
+  );
+
+  DELETE FROM public.whitelist_residents
+  WHERE phone = '+79995554433' AND settlement_id <> v_sosna;
+
+  INSERT INTO public.whitelist_residents (
+    settlement_id,
+    unit,
+    phone,
+    full_name,
+    is_activated,
+    resident_user_id,
+    secret_word_hash_or_text
+  )
+  VALUES (
+    v_sosna,
+    '15',
+    '+79995554433',
+    'Смирнова Елена Викторовна',
+    true,
+    v_demo_resident_id,
+    extensions.crypt('Барсик', extensions.gen_salt('bf'))
+  )
+  ON CONFLICT (settlement_id, phone) DO UPDATE
+    SET unit = excluded.unit,
+        full_name = excluded.full_name,
+        is_activated = true,
+        must_reactivate = false,
+        resident_user_id = excluded.resident_user_id,
+        secret_word_hash_or_text = excluded.secret_word_hash_or_text;
+END;
+$$;
