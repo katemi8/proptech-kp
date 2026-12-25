@@ -377,15 +377,21 @@ export function AuthPage() {
   return (
     <div className="box-border min-h-svh w-full max-w-full overflow-x-clip bg-[radial-gradient(circle_at_top,_#e3eee7,_#f7f4ee_55%)]">
       <div className="mx-auto grid min-h-svh w-full max-w-6xl lg:grid-cols-[1.05fr_0.95fr]">
-        <aside className="hidden flex-col justify-between bg-pine-800 px-10 py-12 text-pine-50 lg:flex">
-          <div>
-            <h1 className="mt-10 max-w-md text-4xl font-semibold leading-tight">
-              Место
-            </h1>
-            <p className="mt-4 max-w-md text-pine-100">
-              Ваш дом. Одно место для всего
-            </p>
+        <aside className="relative hidden flex-col justify-between overflow-hidden bg-pine-800 p-12 text-pine-50 lg:flex xl:p-16">
+          <div className="pointer-events-none absolute inset-0" aria-hidden>
+            <div className="absolute -bottom-32 -right-32 h-[480px] w-[480px] rounded-full bg-emerald-400/10 blur-3xl" />
+            <div className="absolute bottom-16 right-10 h-72 w-72 rounded-3xl border border-white/10" />
+            <div className="absolute bottom-32 right-24 h-56 w-56 rounded-2xl border border-white/[0.07] bg-white/[0.02]" />
+            <div className="absolute bottom-[8.5rem] right-10 w-72 border-t border-white/[0.07]" />
+            <div className="absolute bottom-32 right-[7.5rem] h-56 border-l border-white/[0.07]" />
           </div>
+          <div className="relative z-10">
+            <h1 className="max-w-md text-4xl font-semibold leading-tight">Место</h1>
+            <p className="mt-4 max-w-md text-pine-100">Ваш дом. Одно место для всего</p>
+          </div>
+          <p className="relative z-10 max-w-sm text-xs text-white/50">
+            Цифровой сервис для коттеджных посёлков и управляющих компаний
+          </p>
         </aside>
 
         <main className="box-border flex min-w-0 items-start justify-center px-3 py-4 sm:px-6 sm:py-6 lg:items-center lg:px-8">

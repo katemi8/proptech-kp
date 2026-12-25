@@ -274,6 +274,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     <CabinetShell bottomPad={Boolean(selected)}>
       <CabinetHeader
         maxWidthClass="max-w-4xl"
+        headerClassName="border-stone-200/80 bg-white/95 backdrop-blur"
+        innerClassName="!py-3 px-4 lg:px-6"
         title={
           <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:gap-3">
             <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-pine-800">
