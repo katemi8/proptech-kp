@@ -16,7 +16,8 @@ import {
   todayIsoDate,
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
-import { TICKET_CATEGORIES, type GuestPass, type NewsItem, type PermanentVehicle, type Ticket as TicketRow } from '../lib/types'
+import { ResidentNewsCard } from '../components/ResidentNewsCard'
+import type { GuestPass, NewsItem, PermanentVehicle, Ticket as TicketRow } from '../lib/types'
 import {
   ensureAppHash,
   parseAppHash,
@@ -82,18 +83,6 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           <div>
             <p className="text-lg font-semibold text-pine-900">{selected ? `КП «${selected.settlement_name}»` : 'Кабинет жителя'}</p>
             {selected && <p className="text-base text-stone-600">Участок №{selected.unit}</p>}
-            {rows.length > 1 && selected && (
-              <button
-                type="button"
-                className="mt-1 text-sm text-pine-700 underline"
-                onClick={() => {
-                  localStorage.removeItem(SETTLEMENT_KEY)
-                  setSelectedId(null)
-                }}
-              >
-                Сменить посёлок
-              </button>
-            )}
           </div>
           <button
             type="button"
@@ -200,19 +189,13 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
       </button>
 
       {newsPreview.length > 0 && (
-        <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
           <h2 className="text-lg font-semibold text-pine-900">Важные новости</h2>
-          {newsPreview.map((item) => (
-            <article
-              key={item.id}
-              className={`rounded-xl p-3 ${item.is_pinned ? 'border border-pine-200 bg-pine-50' : 'bg-sand-50'}`}
-            >
-              {item.is_pinned && <p className="mb-1 text-xs font-medium text-pine-700">Закреплено</p>}
-              <h3 className="font-semibold text-pine-900">{item.title}</h3>
-              <p className="mt-1 text-xs text-stone-500">{formatNewsDateTime(item.created_at)}</p>
-              <p className="mt-2 line-clamp-2 text-sm text-stone-700">{item.content}</p>
-            </article>
-          ))}
+          <div className="flex w-full flex-col gap-2">
+            {newsPreview.map((item) => (
+              <ResidentNewsCard key={item.id} item={item} compact />
+            ))}
+          </div>
           <button type="button" onClick={onAllNews} className="text-sm font-medium text-pine-700 underline">
             Все новости →
           </button>
@@ -463,20 +446,20 @@ function NewsTab({ settlementId }: { settlementId: string }) {
   }, [settlementId])
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-2">
       <h1 className="text-2xl font-semibold text-pine-900">Новости</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      {items.map((item) => (
-        <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'border border-pine-300 bg-pine-50' : 'bg-white'}`}>
-          {item.is_pinned && <p className="mb-1 text-sm font-medium text-pine-700">Закреплено</p>}
-          <h2 className="text-lg font-semibold text-pine-900">{item.title}</h2>
-          <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
-          <p className="mt-2 whitespace-pre-wrap text-base text-stone-700">{item.content}</p>
-        </article>
-      ))}
+      <div className="flex w-full flex-col gap-2">
+        {items.map((item) => (
+          <ResidentNewsCard key={item.id} item={item} compact />
+        ))}
+      </div>
     </section>
   )
 }
+
+const EMERGENCY_DISPATCH_TEL = '+74951234567'
+const EMERGENCY_DISPATCH_DISPLAY = '+7 (495) 123-45-67'
 
 function TicketsTab({ membership }: { membership: Membership }) {
   const [items, setItems] = useState<TicketRow[]>([])
@@ -493,6 +476,14 @@ function TicketsTab({ membership }: { membership: Membership }) {
 
   return (
     <section className="space-y-4">
+      <a
+        href={`tel:${EMERGENCY_DISPATCH_TEL}`}
+        className="block rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-red-900"
+      >
+        <p className="text-lg font-semibold">Аварийный звонок диспетчеру</p>
+        <p className="mt-1 text-sm text-red-800">Для срочных ЧП: прорыв воды, свет, шлагбаум</p>
+        <p className="mt-2 text-base font-medium">{EMERGENCY_DISPATCH_DISPLAY}</p>
+      </a>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -506,9 +497,10 @@ function TicketsTab({ membership }: { membership: Membership }) {
         return (
           <article key={ticket.id} className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
-              <p className="font-semibold text-pine-900">{ticket.category}</p>
+              <p className="font-semibold text-pine-900">Обращение</p>
               <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
             </div>
+            <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
             <p className="mt-2 text-stone-700">{ticket.description}</p>
             {ticket.photo_base64_or_url && (
               <img src={ticket.photo_base64_or_url} alt="Фото обращения" className="mt-3 max-h-48 rounded-xl object-cover" />
@@ -547,17 +539,19 @@ function TicketModal({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const [category, setCategory] = useState<(typeof TICKET_CATEGORIES)[number]>('Дороги/Снег')
   const [description, setDescription] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const descLen = sanitizePlainText(description).length
+  const canSend = descLen >= 15 && !busy
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     const text = sanitizePlainText(description)
-    if (!text) {
-      setError('Опишите проблему')
+    if (text.length < 15) {
+      setError('Опишите проблему не короче 15 символов')
       return
     }
     setBusy(true)
@@ -566,7 +560,7 @@ function TicketModal({
         settlementId: membership.settlement_id,
         unit: membership.unit,
         phone: membership.phone,
-        category,
+        category: 'Обращение',
         description: text,
         photo,
       })
@@ -582,30 +576,33 @@ function TicketModal({
     <Modal title="Новое обращение" onClose={onClose}>
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
-          Категория
-          <select className={inputClass} value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
-            {TICKET_CATEGORIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium">
-          Описание
+          <span className="flex items-baseline justify-between gap-2">
+            Описание *
+            <span className="text-xs font-normal text-stone-500">
+              {description.length} / 1000
+            </span>
+          </span>
           <textarea
             className={`${inputClass} min-h-28`}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             required
-            maxLength={1500}
+            minLength={15}
+            maxLength={1000}
             placeholder="Например: При въезде со стороны леса горит красный сигнал..."
           />
         </label>
-        <PhotoField label="Фото с устройства" value={photo} onChange={setPhoto} />
+        {!canSend && !busy && (
+          <p className="text-xs text-stone-500">Минимум 15 символов в описании для отправки</p>
+        )}
+        <PhotoField label="Фото (необязательно)" value={photo} onChange={setPhoto} variant="attachButton" />
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
-          {busy ? 'Отправка...' : 'Отправить'}
+        <button
+          type="submit"
+          disabled={!canSend}
+          className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60"
+        >
+          {busy ? 'Отправка...' : 'Отправить обращение'}
         </button>
       </form>
     </Modal>
