@@ -26,7 +26,9 @@ function readEnv(value: string | undefined): string {
   return trimmed
 }
 
-const supabaseUrl = normalizeSupabaseUrl(readEnv(import.meta.env.VITE_SUPABASE_URL) || DEFAULT_SUPABASE_URL)
+export const supabaseUrl = normalizeSupabaseUrl(
+  readEnv(import.meta.env.VITE_SUPABASE_URL) || DEFAULT_SUPABASE_URL,
+)
 const supabaseAnonKey = readEnv(import.meta.env.VITE_SUPABASE_ANON_KEY) || DEFAULT_SUPABASE_ANON_KEY
 
 export const isSupabaseConfigured =
@@ -56,4 +58,10 @@ export function requireSupabase(): SupabaseClient {
 export function residentAuthEmail(normalizedPhone: string): string {
   const digits = normalizedPhone.replace(/\D/g, '')
   return `r${digits}@resident.proptech.local`
+}
+
+const RESIDENT_EMAIL_SUFFIX = '@resident.proptech.local'
+
+export function isResidentAuthEmail(email: string | undefined | null): boolean {
+  return Boolean(email?.toLowerCase().endsWith(RESIDENT_EMAIL_SUFFIX))
 }

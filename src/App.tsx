@@ -14,25 +14,48 @@ function hideStaticSplash() {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(!isSupabaseConfigured)
+  const [slowBoot, setSlowBoot] = useState(false)
 
   useEffect(() => {
+    if (!ready) return
     hideStaticSplash()
-  }, [])
+  }, [ready])
 
   useEffect(() => {
     if (!supabase) return
-    void supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+    let booted = false
+    const finishBoot = (nextSession: Session | null) => {
+      if (booted) return
+      booted = true
+      setSession(nextSession)
       setReady(true)
-    })
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    }
+
+    const slowTimer = window.setTimeout(() => setSlowBoot(true), 6000)
+    const hardTimer = window.setTimeout(() => finishBoot(null), 15_000)
+
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'INITIAL_SESSION') {
+        finishBoot(nextSession)
+        return
+      }
       setSession(nextSession)
     })
-    return () => data.subscription.unsubscribe()
+
+    void supabase.auth.getSession().then(({ data: sessionData }) => {
+      if (!booted) finishBoot(sessionData.session)
+    })
+
+    return () => {
+      window.clearTimeout(slowTimer)
+      window.clearTimeout(hardTimer)
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   if (!isSupabaseConfigured) return <SetupScreen />
-  if (!ready) return <PageLoader label="Проверяем вход…" />
+  const bootLabel = slowBoot ? 'Долго отвечает сервер… проверьте интернет' : 'Проверяем вход…'
+  if (!ready) return <PageLoader label={bootLabel} />
   return (
     <Suspense fallback={<PageLoader />}>
       {session ? <HomePage session={session} /> : <AuthPage />}

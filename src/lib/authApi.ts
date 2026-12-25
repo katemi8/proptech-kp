@@ -1,6 +1,7 @@
 import { requireSupabase, residentAuthEmail } from './supabase'
 import type { SettlementPublic, WhitelistHit } from './types'
 import { normalizePhone } from '../utils/validation'
+import { withTimeout } from '../utils/withTimeout'
 
 export function toUserError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : fallback
@@ -84,8 +85,8 @@ export async function loginResident(phone: string, password: string) {
     const message = toUserError(error, 'Неверный телефон или пароль')
     throw new Error(message.startsWith('Нет связи') ? message : 'Неверный телефон или пароль')
   }
-  await supabase.rpc('sync_resident_memberships')
-  const memberships = await fetchMyResidentSettlements()
+  await withTimeout(supabase.rpc('sync_resident_memberships'), 12_000, 'sync_resident_memberships')
+  const memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
   if (memberships.length === 0) {
     await supabase.auth.signOut()
     throw new Error('Доступ сброшен. Задайте новый пароль во вкладке «Регистрация» или обратитесь в УК.')

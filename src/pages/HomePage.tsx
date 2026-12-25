@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { PageLoader } from '../components/PageLoader'
 import { fetchUkProfile } from '../lib/authApi'
+import { isResidentAuthEmail } from '../lib/supabase'
+import { withTimeout } from '../utils/withTimeout'
 
 const UkCabinet = lazy(() => import('./UkCabinet').then((m) => ({ default: m.UkCabinet })))
 const ResidentCabinet = lazy(() =>
@@ -13,10 +15,14 @@ export function HomePage({ session }: { session: Session }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    void fetchUkProfile(session.user.id)
+    if (isResidentAuthEmail(session.user.email)) {
+      setRole('resident')
+      return
+    }
+    void withTimeout(fetchUkProfile(session.user.id), 12_000, 'Supabase')
       .then((profile) => setRole(profile ? 'uk' : 'resident'))
       .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось определить роль'))
-  }, [session.user.id])
+  }, [session.user.email, session.user.id])
 
   if (error) {
     return <main className="flex min-h-svh items-center justify-center px-4 text-red-700">{error}</main>
