@@ -71,6 +71,7 @@ import {
   sanitizePlainText,
 } from '../utils/validation'
 import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
+import { useIsLgUp } from '../utils/useMediaQuery'
 import { withTimeout } from '../utils/withTimeout'
 import {
   clearUkSettlementId,
@@ -92,6 +93,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
   const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
   const [loading, setLoading] = useState(true)
+  const isLgUp = useIsLgUp()
 
   const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
 
@@ -178,6 +180,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   }, [])
 
   function goTab(next: UkTab) {
+    setTab(next)
     writeAppHash(ukHashFromTab(next))
   }
 
@@ -270,9 +273,10 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
           </section>
         )}
 
-        {selected && (
+        {selected && !loading && (
           <>
-            <div className="mb-4 hidden gap-2 lg:grid lg:grid-cols-5">
+            {isLgUp && (
+            <div className="mb-4 grid grid-cols-5 gap-2">
               {(
                 [
                   ['kpp', 'Главная', Car],
@@ -295,6 +299,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 </button>
               ))}
             </div>
+            )}
 
             {tab === 'kpp' && (
               <HomePanel
@@ -329,9 +334,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
         )}
       </main>
 
-      {selected && (
+      {selected && !loading && !isLgUp && (
         <MobileBottomNav
-          className="lg:hidden"
           activeId={tab}
           onSelect={(id) => goTab(id as UkTab)}
           items={[
