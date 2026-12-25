@@ -17,17 +17,24 @@ import {
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import { TICKET_CATEGORIES, type GuestPass, type NewsItem, type PermanentVehicle, type Ticket as TicketRow } from '../lib/types'
-import { sanitizePlainText } from '../utils/validation'
+import {
+  ensureAppHash,
+  parseAppHash,
+  residentHashFromTab,
+  residentTabFromHash,
+  writeAppHash,
+  type ResidentTab,
+} from '../utils/appHash'
+import { formatNewsDateTime, sanitizePlainText } from '../utils/validation'
 
 const SETTLEMENT_KEY = 'proptech.settlementId'
 
 type Membership = Awaited<ReturnType<typeof fetchMyResidentSettlements>>[number]
-type ResidentTab = 'passes' | 'news' | 'tickets'
 
 export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [rows, setRows] = useState<Membership[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
-  const [tab, setTab] = useState<ResidentTab>('passes')
+  const [tab, setTab] = useState<ResidentTab>(() => residentTabFromHash(parseAppHash()))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -50,6 +57,18 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    ensureAppHash('home')
+    const syncTab = () => setTab(residentTabFromHash(parseAppHash()))
+    window.addEventListener('hashchange', syncTab)
+    syncTab()
+    return () => window.removeEventListener('hashchange', syncTab)
+  }, [])
+
+  function goTab(next: ResidentTab) {
+    writeAppHash(residentHashFromTab(next))
+  }
 
   function selectSettlement(id: string) {
     localStorage.setItem(SETTLEMENT_KEY, id)
@@ -110,7 +129,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           </section>
         )}
 
-        {selected && tab === 'passes' && <PassesTab membership={selected} />}
+        {selected && tab === 'passes' && <PassesTab membership={selected} onAllNews={() => goTab('news')} />}
         {selected && tab === 'news' && <NewsTab settlementId={selected.settlement_id} />}
         {selected && tab === 'tickets' && <TicketsTab membership={selected} />}
       </main>
@@ -128,7 +147,7 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() => goTab(id)}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 text-sm ${
                   tab === id ? 'font-semibold text-pine-800' : 'text-stone-500'
                 }`}
@@ -144,21 +163,24 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   )
 }
 
-function PassesTab({ membership }: { membership: Membership }) {
+function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNews: () => void }) {
   const [passes, setPasses] = useState<GuestPass[]>([])
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
+  const [newsPreview, setNewsPreview] = useState<NewsItem[]>([])
   const [passOpen, setPassOpen] = useState(false)
   const [vehicleOpen, setVehicleOpen] = useState(false)
   const [error, setError] = useState('')
 
   async function load() {
     await expireStalePasses(membership.settlement_id)
-    const [passRows, vehicleRows] = await Promise.all([
+    const [passRows, vehicleRows, newsRows] = await Promise.all([
       fetchPasses(membership.settlement_id, membership.phone),
       fetchVehicles(membership.settlement_id, membership.phone),
+      fetchNews(membership.settlement_id),
     ])
     setPasses(passRows)
     setVehicles(vehicleRows)
+    setNewsPreview(newsRows.slice(0, 3))
   }
 
   useEffect(() => {
@@ -176,6 +198,26 @@ function PassesTab({ membership }: { membership: Membership }) {
         <Plus className="h-5 w-5" aria-hidden />
         Оформить пропуск на гостя
       </button>
+
+      {newsPreview.length > 0 && (
+        <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="text-lg font-semibold text-pine-900">Важные новости</h2>
+          {newsPreview.map((item) => (
+            <article
+              key={item.id}
+              className={`rounded-xl p-3 ${item.is_pinned ? 'border border-pine-200 bg-pine-50' : 'bg-sand-50'}`}
+            >
+              {item.is_pinned && <p className="mb-1 text-xs font-medium text-pine-700">Закреплено</p>}
+              <h3 className="font-semibold text-pine-900">{item.title}</h3>
+              <p className="mt-1 text-xs text-stone-500">{formatNewsDateTime(item.created_at)}</p>
+              <p className="mt-2 line-clamp-2 text-sm text-stone-700">{item.content}</p>
+            </article>
+          ))}
+          <button type="button" onClick={onAllNews} className="text-sm font-medium text-pine-700 underline">
+            Все новости →
+          </button>
+        </section>
+      )}
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold text-pine-900">Мои пропуска</h2>
@@ -259,6 +301,7 @@ function PassModal({
   const [visitDate, setVisitDate] = useState(todayIsoDate())
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -270,6 +313,7 @@ function PassModal({
       setError('Нельзя выбрать прошедшую дату')
       return
     }
+    setBusy(true)
     try {
       await createPass({
         settlementId: membership.settlement_id,
@@ -283,6 +327,8 @@ function PassModal({
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось оформить пропуск')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -296,7 +342,14 @@ function PassModal({
         {!taxi && (
           <label className="block text-sm font-medium">
             Госномер авто
-            <input className={inputClass} value={plate} onChange={(event) => setPlate(event.target.value)} required={!taxi} />
+            <input
+              className={inputClass}
+              value={plate}
+              onChange={(event) => setPlate(event.target.value)}
+              required={!taxi}
+              maxLength={15}
+              placeholder="Например: А123ВС77"
+            />
           </label>
         )}
         <label className="block text-sm font-medium">
@@ -312,11 +365,17 @@ function PassModal({
         </label>
         <label className="block text-sm font-medium">
           Комментарий
-          <input className={inputClass} value={comment} onChange={(event) => setComment(event.target.value)} />
+          <input
+            className={inputClass}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            maxLength={100}
+            placeholder="Например: Курьер Ozon или такси"
+          />
         </label>
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-pine-700 text-white">
-          Создать пропуск
+        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
+          {busy ? 'Отправка...' : 'Создать пропуск'}
         </button>
       </form>
     </Modal>
@@ -335,6 +394,7 @@ function VehicleModal({
   const [plate, setPlate] = useState('')
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -342,6 +402,7 @@ function VehicleModal({
       setError('Укажите госномер')
       return
     }
+    setBusy(true)
     try {
       await addVehicle(
         membership.settlement_id,
@@ -353,6 +414,8 @@ function VehicleModal({
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось добавить авто')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -361,15 +424,28 @@ function VehicleModal({
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
           Госномер
-          <input className={inputClass} value={plate} onChange={(event) => setPlate(event.target.value)} required />
+          <input
+            className={inputClass}
+            value={plate}
+            onChange={(event) => setPlate(event.target.value)}
+            required
+            maxLength={15}
+            placeholder="Например: А123ВС77"
+          />
         </label>
         <label className="block text-sm font-medium">
           Комментарий
-          <input className={inputClass} value={comment} onChange={(event) => setComment(event.target.value)} />
+          <input
+            className={inputClass}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            maxLength={100}
+            placeholder="Например: Курьер Ozon или такси"
+          />
         </label>
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-pine-700 text-white">
-          Сохранить
+        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
+          {busy ? 'Сохранение...' : 'Сохранить'}
         </button>
       </form>
     </Modal>
@@ -388,12 +464,13 @@ function NewsTab({ settlementId }: { settlementId: string }) {
 
   return (
     <section className="space-y-3">
-      <h1 className="text-2xl font-semibold text-pine-900">Новости посёлка</h1>
+      <h1 className="text-2xl font-semibold text-pine-900">Новости</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       {items.map((item) => (
         <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'border border-pine-300 bg-pine-50' : 'bg-white'}`}>
           {item.is_pinned && <p className="mb-1 text-sm font-medium text-pine-700">Закреплено</p>}
           <h2 className="text-lg font-semibold text-pine-900">{item.title}</h2>
+          <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
           <p className="mt-2 whitespace-pre-wrap text-base text-stone-700">{item.content}</p>
         </article>
       ))}
@@ -474,6 +551,7 @@ function TicketModal({
   const [description, setDescription] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -482,6 +560,7 @@ function TicketModal({
       setError('Опишите проблему')
       return
     }
+    setBusy(true)
     try {
       await createTicket({
         settlementId: membership.settlement_id,
@@ -494,6 +573,8 @@ function TicketModal({
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось отправить')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -517,12 +598,14 @@ function TicketModal({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             required
+            maxLength={1500}
+            placeholder="Например: При въезде со стороны леса горит красный сигнал..."
           />
         </label>
         <PhotoField label="Фото с устройства" value={photo} onChange={setPhoto} />
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" className="min-h-12 w-full rounded-xl bg-pine-700 text-white">
-          Отправить
+        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
+          {busy ? 'Отправка...' : 'Отправить'}
         </button>
       </form>
     </Modal>

@@ -20,6 +20,7 @@ import {
   createNews,
   createSettlement,
   deleteNews,
+  updateNews,
   expireStalePasses,
   fetchNews,
   fetchPasses,
@@ -47,6 +48,15 @@ import {
 } from '../lib/types'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import {
+  ensureAppHash,
+  parseAppHash,
+  ukHashFromTab,
+  ukTabFromHash,
+  writeAppHash,
+  type UkTab,
+} from '../utils/appHash'
+import {
+  formatNewsDateTime,
   formatPhoneDisplay,
   normalizePhone,
   platesMatchSearch,
@@ -56,12 +66,11 @@ import {
 const SETTLEMENT_KEY = 'proptech.settlementId'
 
 type UkSettlement = Awaited<ReturnType<typeof fetchMyUkSettlements>>[number]
-type UkTab = 'kpp' | 'residents' | 'news' | 'tickets'
 
 export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [settlements, setSettlements] = useState<UkSettlement[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(localStorage.getItem(SETTLEMENT_KEY))
-  const [tab, setTab] = useState<UkTab>('kpp')
+  const [tab, setTab] = useState<UkTab>(() => ukTabFromHash(parseAppHash()))
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -90,6 +99,18 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    ensureAppHash('passes')
+    const syncTab = () => setTab(ukTabFromHash(parseAppHash()))
+    window.addEventListener('hashchange', syncTab)
+    syncTab()
+    return () => window.removeEventListener('hashchange', syncTab)
+  }, [])
+
+  function goTab(next: UkTab) {
+    writeAppHash(ukHashFromTab(next))
+  }
 
   async function copyInvite() {
     if (!selected) return
@@ -176,7 +197,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setTab(id)}
+                  onClick={() => goTab(id)}
                   className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium ${
                     tab === id ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
                   }`}
@@ -244,7 +265,14 @@ function CreateSettlementModal({
       <form className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
           Название КП
-          <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} required />
+          <input
+            className={inputClass}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            maxLength={100}
+            placeholder="Например: КП «Сосновый берег»"
+          />
         </label>
         <label className="block text-sm font-medium">
           Контакты УК для жителей
@@ -253,12 +281,13 @@ function CreateSettlementModal({
             value={contacts}
             onChange={(event) => setContacts(event.target.value)}
             required
-            placeholder="+7 (495) 000-00-00"
+            maxLength={100}
+            placeholder="Например: +7 (495) 000-00-00"
           />
         </label>
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white">
-          Создать
+        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 font-medium text-white disabled:opacity-60">
+          {busy ? 'Сохранение...' : 'Создать'}
         </button>
       </form>
     </Modal>
@@ -334,7 +363,8 @@ function KppPanel({ settlementId }: { settlementId: string }) {
               className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="A123 или а123"
+              maxLength={15}
+              placeholder="Например: А123ВС77"
             />
           </div>
         </label>
@@ -463,6 +493,7 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
   const [importOpen, setImportOpen] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function load() {
     setRows(await fetchWhitelist(settlementId))
@@ -480,6 +511,7 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
       setError('Укажите участок и корректный телефон')
       return
     }
+    setBusy(true)
     try {
       await addWhitelistResident(settlementId, sanitizePlainText(unit), normalized, sanitizePlainText(fullName))
       setUnit('')
@@ -488,6 +520,8 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось добавить')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -498,16 +532,33 @@ function ResidentsPanel({ settlementId }: { settlementId: string }) {
       <form onSubmit={(event) => void onAdd(event)} className="grid gap-3 rounded-3xl bg-white p-4 shadow-sm md:grid-cols-4">
         <label className="text-sm font-medium">
           Участок
-          <input className={inputClass} value={unit} onChange={(event) => setUnit(event.target.value)} required />
+          <input
+            className={inputClass}
+            value={unit}
+            onChange={(event) => setUnit(event.target.value)}
+            required
+            maxLength={20}
+            placeholder="Например: Участок 42А"
+          />
         </label>
         <PhoneField id="uk-resident-phone" name="phone" autoComplete="tel" label="Телефон" value={phone} onChange={setPhone} />
         <label className="text-sm font-medium">
           ФИО
-          <input className={inputClass} value={fullName} onChange={(event) => setFullName(event.target.value)} />
+          <input
+            className={inputClass}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            maxLength={100}
+            placeholder="Например: Иванов Иван Иванович"
+          />
         </label>
         <div className="flex items-end gap-2">
-          <button type="submit" className="w-full rounded-xl bg-pine-700 px-3 py-2.5 font-medium text-white">
-            Добавить
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-xl bg-pine-700 px-3 py-2.5 font-medium text-white disabled:opacity-60"
+          >
+            {busy ? 'Сохранение...' : 'Добавить'}
           </button>
         </div>
       </form>
@@ -585,6 +636,7 @@ function ImportModal({
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function onImport() {
     const parsed = parseWhitelistPaste(text)
@@ -592,11 +644,14 @@ function ImportModal({
       setError(parsed.errors[0] || 'Нет строк для загрузки')
       return
     }
+    setBusy(true)
     try {
       await importWhitelist(settlementId, parsed.rows)
       await onDone(`Загружено ${parsed.rows.length} из ${parsed.total}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка импорта')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -607,10 +662,17 @@ function ImportModal({
         className="min-h-40 w-full rounded-xl border border-stone-300 p-3"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        maxLength={50000}
+        placeholder="Например: 42; +79991234567; Иванов Иван Иванович"
       />
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
-      <button type="button" onClick={() => void onImport()} className="mt-3 w-full rounded-xl bg-pine-700 px-4 py-3 text-white">
-        Загрузить
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void onImport()}
+        className="mt-3 w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60"
+      >
+        {busy ? 'Отправка...' : 'Загрузить'}
       </button>
     </Modal>
   )
@@ -621,7 +683,9 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   const [pinned, setPinned] = useState(false)
+  const [editing, setEditing] = useState<NewsItem | null>(null)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function load() {
     setItems(await fetchNews(settlementId))
@@ -633,14 +697,34 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
 
   async function onPublish(event: FormEvent) {
     event.preventDefault()
+    const cleanTitle = sanitizePlainText(title)
+    const cleanContent = sanitizePlainText(content)
+    if (cleanTitle.length < 5 || cleanContent.length < 10) {
+      setError('Заголовок — минимум 5 символов, текст — минимум 10')
+      return
+    }
+    setError('')
+    setBusy(true)
     try {
-      await createNews(settlementId, sanitizePlainText(title), sanitizePlainText(content), pinned)
+      await createNews(settlementId, cleanTitle, cleanContent, pinned)
       setTitle('')
       setContent('')
       setPinned(false)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось опубликовать')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onDelete(item: NewsItem) {
+    if (!window.confirm('Удалить эту новость? Действие нельзя отменить.')) return
+    try {
+      await deleteNews(item.id)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось удалить')
     }
   }
 
@@ -649,24 +733,49 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <form onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">
-          Заголовок
-          <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} required />
+          <span className="flex items-baseline justify-between gap-2">
+            Заголовок
+            <span className="text-xs font-normal text-stone-500">
+              {title.length} / 100
+            </span>
+          </span>
+          <input
+            className={inputClass}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            required
+            minLength={5}
+            maxLength={100}
+            placeholder="Например: Отключение воды 28 декабря"
+          />
         </label>
         <label className="block text-sm font-medium">
-          Текст
+          <span className="flex items-baseline justify-between gap-2">
+            Текст
+            <span className="text-xs font-normal text-stone-500">
+              {content.length} / 2000
+            </span>
+          </span>
           <textarea
             className={`${inputClass} min-h-28`}
             value={content}
             onChange={(event) => setContent(event.target.value)}
             required
+            minLength={10}
+            maxLength={2000}
+            placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
           />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
           Закрепить наверху
         </label>
-        <button type="submit" className="rounded-xl bg-pine-700 px-4 py-2.5 font-medium text-white">
-          Опубликовать
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-xl bg-pine-700 px-4 py-2.5 font-medium text-white disabled:opacity-60"
+        >
+          {busy ? 'Отправка...' : 'Опубликовать'}
         </button>
       </form>
       <div className="space-y-3">
@@ -676,19 +785,117 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
               <h3 className="font-semibold text-pine-900">{item.title}</h3>
               {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
             </div>
+            <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
             <p className="mt-2 whitespace-pre-wrap text-stone-700">{item.content}</p>
-            <div className="mt-3 flex gap-3 text-sm">
-              <button type="button" className="text-pine-700 underline" onClick={() => void setNewsPinned(item.id, !item.is_pinned).then(load)}>
+            <div className="mt-3 flex flex-wrap gap-3 text-sm">
+              <button type="button" className="text-pine-700 underline" onClick={() => setEditing(item)}>
+                Редактировать
+              </button>
+              <button
+                type="button"
+                className="text-pine-700 underline"
+                onClick={() => void setNewsPinned(item.id, !item.is_pinned).then(load)}
+              >
                 {item.is_pinned ? 'Открепить' : 'Закрепить'}
               </button>
-              <button type="button" className="text-red-700 underline" onClick={() => void deleteNews(item.id).then(load)}>
+              <button type="button" className="text-red-700 underline" onClick={() => void onDelete(item)}>
                 Удалить
               </button>
             </div>
           </article>
         ))}
       </div>
+      {editing && (
+        <EditNewsModal
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null)
+            await load()
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+function EditNewsModal({
+  item,
+  onClose,
+  onSaved,
+}: {
+  item: NewsItem
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const [title, setTitle] = useState(item.title)
+  const [content, setContent] = useState(item.content)
+  const [pinned, setPinned] = useState(item.is_pinned)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    const cleanTitle = sanitizePlainText(title)
+    const cleanContent = sanitizePlainText(content)
+    if (cleanTitle.length < 5 || cleanContent.length < 10) {
+      setError('Заголовок — минимум 5 символов, текст — минимум 10')
+      return
+    }
+    setBusy(true)
+    try {
+      await updateNews(item.id, cleanTitle, cleanContent, pinned)
+      await onSaved()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Редактировать новость" onClose={onClose}>
+      <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
+        <label className="block text-sm font-medium">
+          <span className="flex items-baseline justify-between gap-2">
+            Заголовок
+            <span className="text-xs font-normal text-stone-500">{title.length} / 100</span>
+          </span>
+          <input
+            className={inputClass}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            required
+            minLength={5}
+            maxLength={100}
+            placeholder="Например: Отключение воды 28 декабря"
+          />
+        </label>
+        <label className="block text-sm font-medium">
+          <span className="flex items-baseline justify-between gap-2">
+            Текст
+            <span className="text-xs font-normal text-stone-500">{content.length} / 2000</span>
+          </span>
+          <textarea
+            className={`${inputClass} min-h-28`}
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            required
+            minLength={10}
+            maxLength={2000}
+            placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
+          Закрепить наверху
+        </label>
+        {error && <p className="text-sm text-red-700">{error}</p>}
+        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60">
+          {busy ? 'Сохранение...' : 'Сохранить'}
+        </button>
+      </form>
+    </Modal>
   )
 }
 
@@ -799,12 +1006,14 @@ function CloseTicketModal({
   const [comment, setComment] = useState(ticket.uk_comment ?? '')
   const [photo, setPhoto] = useState<string | null>(ticket.uk_photo_base64_or_url)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function onSave() {
     if (!photo) {
       setError('Для закрытия нужен фотоотчёт')
       return
     }
+    setBusy(true)
     try {
       await updateTicket(ticket.id, {
         status: 'done',
@@ -814,6 +1023,8 @@ function CloseTicketModal({
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось закрыть заявку')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -822,12 +1033,23 @@ function CloseTicketModal({
       <div className="space-y-3">
         <label className="block text-sm font-medium">
           Комментарий УК
-          <textarea className={`${inputClass} min-h-24`} value={comment} onChange={(event) => setComment(event.target.value)} />
+          <textarea
+            className={`${inputClass} min-h-24`}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            maxLength={1000}
+            placeholder="Например: Мастер выехал, починим до 15:00"
+          />
         </label>
         <PhotoField label="Фотоотчёт" value={photo} onChange={setPhoto} required />
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="button" onClick={() => void onSave()} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white">
-          Отметить выполненной
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void onSave()}
+          className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60"
+        >
+          {busy ? 'Сохранение...' : 'Отметить выполненной'}
         </button>
       </div>
     </Modal>
