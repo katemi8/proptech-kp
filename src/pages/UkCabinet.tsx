@@ -3,7 +3,6 @@ import {
   Building2,
   Car,
   ClipboardList,
-  Copy,
   List,
   LogOut,
   Megaphone,
@@ -60,7 +59,6 @@ import {
 } from '../utils/appHash'
 import { passMatchesUkSearch, vehicleMatchesUkSearch } from '../utils/passSearch'
 import { formatUnitLabel } from '../utils/unitDisplay'
-import { buildResidentChatInviteText, markInviteCopied } from '../utils/ukOnboarding'
 import {
   formatPassSchedule,
   isPassCoversDate,
@@ -196,15 +194,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     setChecklistRefresh((value) => value + 1)
   }
 
-  async function copyChatText() {
-    if (!selected) return
-    const text = buildResidentChatInviteText(selected.settlement_name, selected.settlement_id)
-    await navigator.clipboard.writeText(text)
-    markInviteCopied(selected.settlement_id)
-    setNotice('Текст сообщения скопирован')
-    bumpChecklist()
-  }
-
   return (
     <CabinetShell bottomPad={Boolean(selected) && !isLgUp}>
       <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-0">
@@ -252,16 +241,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 <Plus className="h-4 w-4 shrink-0" aria-hidden />
                 <span className="sm:hidden">Добавить</span>
                 <span className="hidden sm:inline">Добавить сообщество</span>
-              </button>
-              <button
-                type="button"
-                disabled={!selected}
-                onClick={() => void copyChatText()}
-                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2.5 text-base disabled:opacity-50 sm:flex-none sm:text-sm"
-              >
-                <Copy className="h-4 w-4 shrink-0" aria-hidden />
-                <span className="sm:hidden">Для чата</span>
-                <span className="hidden sm:inline">Скопировать текст для чата</span>
               </button>
               <button
                 type="button"
@@ -505,7 +484,6 @@ function HomePanel({
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
-        settlementName={settlementName}
         refreshKey={checklistRefresh}
         onOpenResidents={() => onNavigate('residents')}
       />

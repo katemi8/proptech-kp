@@ -1,6 +1,6 @@
 import { requireSupabase, residentAuthEmail } from './supabase'
 import type { SettlementPublic, WhitelistHit } from './types'
-import { normalizePhone } from '../utils/validation'
+import { normalizePhone, sanitizePlainText } from '../utils/validation'
 import { TimeoutError, withTimeout } from '../utils/withTimeout'
 
 export type ResidentMembership = {
@@ -28,8 +28,15 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function rpcError(error: { message?: string; details?: string } | null, fallback: string): never {
-  throw new Error(toUserError(error?.message || error?.details || fallback, fallback))
+function rpcError(
+  error: { message?: string; details?: string; code?: string } | null,
+  fallback: string,
+): never {
+  const raw = error?.message || error?.details || fallback
+  if (error?.code === '42883' || /register_uk_account/i.test(raw)) {
+    throw new Error('В Supabase нет функции register_uk_account. Примените supabase/schema.sql.')
+  }
+  throw new Error(toUserError(raw, fallback))
 }
 
 export async function fetchSettlementByInvite(invite: string): Promise<SettlementPublic | null> {
@@ -135,14 +142,38 @@ export async function loginResident(phone: string, password: string) {
 }
 
 export async function registerUk(email: string, password: string, secretWord: string) {
+  const normalizedEmail = email.trim().toLowerCase()
+  const word = sanitizePlainText(secretWord)
+  if (word.length < 3) throw new Error('Кодовое слово должно быть не короче 3 символов')
   const supabase = requireSupabase()
-  const { error } = await supabase.rpc('register_uk_account', {
-    p_email: email,
-    p_password: password,
-    p_secret_word: secretWord,
-  })
+  const { data, error } = await withTimeout(
+    supabase.rpc('register_uk_account', {
+      p_email: normalizedEmail,
+      p_password: password,
+      p_secret_word: word,
+    }),
+    35_000,
+    'register_uk_account',
+  )
   if (error) rpcError(error, 'Не удалось зарегистрировать УК')
-  await loginUk(email, password)
+  if (data == null) throw new Error('Не удалось зарегистрировать УК')
+
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await loginUk(normalizedEmail, password)
+      return
+    } catch (err) {
+      lastErr = err
+      if (attempt < 3) await sleep(500 * (attempt + 1))
+    }
+  }
+  const msg = lastErr instanceof Error ? lastErr.message : ''
+  throw new Error(
+    msg && !msg.includes('Неверный email')
+      ? msg
+      : 'Аккаунт создан, но автоматический вход не удался. Войдите с email и паролем вручную.',
+  )
 }
 
 export async function recoverUk(email: string, secretWord: string, newPassword: string) {
