@@ -118,6 +118,41 @@ $$;
 GRANT EXECUTE ON FUNCTION public.activate_resident_for_settlement(uuid, text, text, text, boolean) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.recover_resident_account(text, text, text) TO anon, authenticated;
 
+CREATE OR REPLACE FUNCTION public.sync_resident_memberships()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_email text;
+  v_phone text;
+BEGIN
+  SELECT email INTO v_email FROM auth.users WHERE id = auth.uid();
+  IF v_email IS NULL OR v_email NOT LIKE 'r%@resident.proptech.local' THEN
+    RETURN;
+  END IF;
+
+  v_phone := public.normalize_phone(
+    '+' || regexp_replace(split_part(v_email, '@', 1), '\D', '', 'g')
+  );
+  IF v_phone IS NULL THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.whitelist_residents w
+  SET resident_user_id = auth.uid(),
+      is_activated = true
+  WHERE w.phone = v_phone
+    AND coalesce(w.must_reactivate, false) = false
+    AND (
+      w.resident_user_id IS NULL
+      OR w.resident_user_id = auth.uid()
+      OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.resident_user_id)
+    );
+END;
+$$;
+
 DO $$
 DECLARE
   v_uk_id uuid := '22222222-2222-4222-8222-222222222222';
@@ -142,7 +177,7 @@ BEGIN
     v_demo_resident_id,
     'r79995554433@resident.proptech.local',
     '123456',
-    false
+    true
   );
 
   DELETE FROM public.whitelist_residents

@@ -544,14 +544,23 @@ BEGIN
     RETURN;
   END IF;
 
-  v_phone := '+7' || substr(split_part(v_email, '@', 1), 3);
+  v_phone := public.normalize_phone(
+    '+' || regexp_replace(split_part(v_email, '@', 1), '\D', '', 'g')
+  );
+  IF v_phone IS NULL THEN
+    RETURN;
+  END IF;
 
-  UPDATE public.whitelist_residents
+  UPDATE public.whitelist_residents w
   SET resident_user_id = auth.uid(),
       is_activated = true
-  WHERE phone = public.normalize_phone(v_phone)
-    AND coalesce(must_reactivate, false) = false
-    AND (resident_user_id IS NULL OR resident_user_id = auth.uid());
+  WHERE w.phone = v_phone
+    AND coalesce(w.must_reactivate, false) = false
+    AND (
+      w.resident_user_id IS NULL
+      OR w.resident_user_id = auth.uid()
+      OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.resident_user_id)
+    );
 END;
 $$;
 
@@ -1103,7 +1112,7 @@ BEGIN
     v_demo_resident_id,
     'r79995554433@resident.proptech.local',
     '123456',
-    false
+    true
   );
 
   DELETE FROM public.whitelist_residents
