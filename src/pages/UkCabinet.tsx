@@ -467,10 +467,12 @@ function HomePanel({
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
+        inviteCode={inviteCode}
         refreshKey={checklistRefresh}
         onOpenResidents={() => setModal('resident')}
         onOpenNews={() => setModal('news')}
         onOpenInvite={() => setModal('invite')}
+        onReset={onChecklistBump}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">

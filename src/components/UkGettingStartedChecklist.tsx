@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
-import { fetchNews, fetchWhitelist } from '../lib/dataApi'
-import { readChecklistHidden, readInviteCopied, setChecklistHidden } from '../utils/ukOnboarding'
+import { fetchNews, fetchWhitelist, resetTestUkOnboarding } from '../lib/dataApi'
+import {
+  isTestSosnaSettlement,
+  readChecklistHidden,
+  readInviteCopied,
+  resetUkOnboardingLocal,
+  setChecklistHidden,
+} from '../utils/ukOnboarding'
 
 type UkGettingStartedChecklistProps = {
   settlementId: string
@@ -9,6 +15,8 @@ type UkGettingStartedChecklistProps = {
   onOpenNews: () => void
   onOpenInvite: () => void
   refreshKey?: number
+  inviteCode?: string
+  onReset?: () => void
 }
 
 type StepId = 'created' | 'residents' | 'news' | 'invite'
@@ -19,12 +27,17 @@ export function UkGettingStartedChecklist({
   onOpenNews,
   onOpenInvite,
   refreshKey = 0,
+  inviteCode,
+  onReset,
 }: UkGettingStartedChecklistProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [hidden, setHidden] = useState(() => readChecklistHidden(settlementId))
   const [residentCount, setResidentCount] = useState(0)
   const [newsCount, setNewsCount] = useState(0)
   const [inviteDone, setInviteDone] = useState(() => readInviteCopied(settlementId))
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetError, setResetError] = useState('')
+  const testSettlement = isTestSosnaSettlement(settlementId, inviteCode)
 
   useEffect(() => {
     setHidden(readChecklistHidden(settlementId))
@@ -64,6 +77,31 @@ export function UkGettingStartedChecklist({
 
   const doneCount = steps.filter((step) => step.done).length
   const progress = Math.round((doneCount / steps.length) * 100)
+
+  async function resetOnboarding() {
+    if (
+      !window.confirm(
+        'Сбросить прогресс чек-листа для тестовой территории? Будут удалены новости и все записи в реестре жителей; шаг «Пригласить» сбросится в этом браузере.',
+      )
+    ) {
+      return
+    }
+    setResetError('')
+    setResetBusy(true)
+    try {
+      resetUkOnboardingLocal(settlementId)
+      await resetTestUkOnboarding(settlementId)
+      setInviteDone(false)
+      setResidentCount(0)
+      setNewsCount(0)
+      setHidden(false)
+      onReset?.()
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Не удалось сбросить')
+    } finally {
+      setResetBusy(false)
+    }
+  }
 
   if (hidden) {
     return (
@@ -108,8 +146,19 @@ export function UkGettingStartedChecklist({
           >
             Скрыть подсказки
           </button>
+          {testSettlement && (
+            <button
+              type="button"
+              disabled={resetBusy}
+              className="text-sm text-amber-800 underline disabled:opacity-50"
+              onClick={() => void resetOnboarding()}
+            >
+              {resetBusy ? 'Сброс…' : 'Сбросить прогресс (тест)'}
+            </button>
+          )}
         </div>
       </div>
+      {resetError && <p className="mt-2 text-sm text-red-700">{resetError}</p>}
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-100">
         <div className="h-full rounded-full bg-pine-600 transition-all" style={{ width: `${progress}%` }} />
       </div>

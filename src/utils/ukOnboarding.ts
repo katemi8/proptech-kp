@@ -1,5 +1,9 @@
 import type { WhitelistResident } from '../lib/types'
 
+/** Тестовая территория «Сосновый берег» из seed (schema.sql). */
+export const TEST_SOSNA_SETTLEMENT_ID = '11111111-1111-4111-8111-111111111111'
+export const TEST_SOSNA_INVITE_CODE = 'SOSNA-2026'
+
 function inviteUrl(inviteCode: string): string {
   const url = new URL(window.location.href)
   url.search = ''
@@ -39,6 +43,15 @@ export function readInviteCopied(settlementId: string): boolean {
 
 export function markInviteCopied(settlementId: string) {
   localStorage.setItem(inviteCopiedKey(settlementId), '1')
+}
+
+export function resetUkOnboardingLocal(settlementId: string) {
+  localStorage.removeItem(checklistHiddenKey(settlementId))
+  localStorage.removeItem(inviteCopiedKey(settlementId))
+}
+
+export function isTestSosnaSettlement(settlementId: string, inviteCode?: string | null): boolean {
+  return settlementId === TEST_SOSNA_SETTLEMENT_ID || inviteCode === TEST_SOSNA_INVITE_CODE
 }
 
 export function buildResidentChatInviteText(settlementName: string, inviteCode: string): string {

@@ -9,6 +9,7 @@ import type {
   WhitelistResident,
 } from './types'
 import { toUserError } from './authApi'
+import { isTestSosnaSettlement } from '../utils/ukOnboarding'
 
 function fail(error: { message?: string } | null, fallback: string): never {
   throw new Error(toUserError(error?.message || fallback, fallback))
@@ -336,6 +337,18 @@ export async function deleteNews(id: string) {
   const supabase = requireSupabase()
   const { error } = await supabase.from('news').delete().eq('id', id)
   if (error) fail(error, 'Не удалось удалить новость')
+}
+
+/** Сброс чек-листа онбординга: только тестовая территория «Сосновый берег». */
+export async function resetTestUkOnboarding(settlementId: string) {
+  if (!isTestSosnaSettlement(settlementId)) {
+    throw new Error('Сброс доступен только для тестовой территории «Сосновый берег»')
+  }
+  const supabase = requireSupabase()
+  const { error: newsError } = await supabase.from('news').delete().eq('settlement_id', settlementId)
+  if (newsError) fail(newsError, 'Не удалось удалить новости')
+  const { error: whitelistError } = await supabase.from('whitelist_residents').delete().eq('settlement_id', settlementId)
+  if (whitelistError) fail(whitelistError, 'Не удалось очистить реестр жителей')
 }
 
 export async function updateNews(id: string, title: string, content: string, pinned: boolean) {
