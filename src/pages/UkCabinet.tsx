@@ -88,7 +88,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [newsCreateBoot, setNewsCreateBoot] = useState(false)
-  const [checklistRefresh, setChecklistRefresh] = useState(0)
   const [passSubTab, setPassSubTab] = useState<'today' | 'all' | 'permanent'>('today')
   const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -293,11 +292,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             )}
 
             {tab === 'kpp' && (
-              <HomePanel
-                settlementId={selected.settlement_id}
-                onNavigate={navigateUk}
-                checklistRefresh={checklistRefresh}
-              />
+              <HomePanel settlementId={selected.settlement_id} onNavigate={navigateUk} />
             )}
             {tab === 'passes' && (
               <PassesPanel settlementId={selected.settlement_id} subTab={passSubTab} onSubTabChange={setPassSubTab} />
@@ -423,11 +418,9 @@ const TICKET_SLA_MS = 24 * 60 * 60 * 1000
 function HomePanel({
   settlementId,
   onNavigate,
-  checklistRefresh,
 }: {
   settlementId: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
-  checklistRefresh: number
 }) {
   const [carsToday, setCarsToday] = useState(0)
   const [newTickets, setNewTickets] = useState(0)
@@ -463,7 +456,7 @@ function HomePanel({
         setStaleTickets([])
         setResidentNames({})
       })
-  }, [settlementId, checklistRefresh, today])
+  }, [settlementId, today])
 
   const kpis = [
     { label: 'Машины на сегодня', value: carsToday, action: () => onNavigate('passes', { passSubTab: 'today' }) },
@@ -475,11 +468,7 @@ function HomePanel({
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-pine-900">Главная</h1>
 
-      <UkGettingStartedChecklist
-        settlementId={settlementId}
-        refreshKey={checklistRefresh}
-        onOpenResidents={() => onNavigate('residents')}
-      />
+      <UkGettingStartedChecklist settlementId={settlementId} onOpenResidents={() => onNavigate('residents')} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {kpis.map((kpi) => (
