@@ -269,7 +269,7 @@ BEGIN
         v_id,
         jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true),
         'email',
-        v_id::text,
+        v_email,
         now(),
         now(),
         now()

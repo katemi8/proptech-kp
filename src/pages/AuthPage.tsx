@@ -250,7 +250,14 @@ export function AuthPage() {
     try {
       await registerUk(email, password, secretWord)
     } catch (err) {
-      setError(toUserError(err, 'Не удалось зарегистрироваться'))
+      const message = toUserError(err, 'Не удалось зарегистрироваться')
+      if (message.includes('автоматический вход не удался')) {
+        setUkView('login')
+        setInfo(message)
+        setError('')
+      } else {
+        setError(message)
+      }
     } finally {
       setBusy(false)
     }

@@ -284,35 +284,34 @@ function HomeTab({
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [membership.settlement_id, membership.phone])
 
+  const homeSectionLinkClass =
+    'shrink-0 rounded-lg px-2.5 py-1.5 -mr-2.5 text-sm font-medium text-[#1F4E3D] no-underline transition-colors hover:bg-[#1F4E3D]/10'
+
   return (
     <section className="space-y-5">
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
 
       {newsPreview.length > 0 && (
-        <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
-          <h2 className="text-base font-semibold text-pine-900 sm:text-lg">Важные новости</h2>
+        <section className="space-y-2">
+          <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+            <h2 className="min-w-0 text-base font-semibold text-pine-900 sm:text-lg">Важные новости</h2>
+            <button type="button" onClick={onAllNews} className={homeSectionLinkClass}>
+              Все новости →
+            </button>
+          </div>
           <div className="flex w-full flex-col gap-2">
             {newsPreview.map((item) => (
               <ResidentNewsCard key={item.id} item={item} compact onOpen={setNewsDetail} />
             ))}
           </div>
-          <button type="button" onClick={onAllNews} className="text-sm font-medium text-pine-700 underline">
-            Все новости →
-          </button>
         </section>
       )}
 
       <div className="space-y-3">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <h2 className="min-w-0 flex-1 text-base font-semibold leading-snug text-pine-900 sm:text-lg">
-            Актуальные пропуска
-          </h2>
-          <button
-            type="button"
-            onClick={onAllPasses}
-            className="shrink-0 whitespace-nowrap text-xs font-medium text-pine-700 underline sm:text-sm"
-          >
-            Все →
+        <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+          <h2 className="min-w-0 text-base font-semibold text-pine-900 sm:text-lg">Актуальные пропуска</h2>
+          <button type="button" onClick={onAllPasses} className={homeSectionLinkClass}>
+            Все пропуска →
           </button>
         </div>
         {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
