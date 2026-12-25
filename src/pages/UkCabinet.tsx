@@ -71,7 +71,11 @@ import {
   formatPlateDisplay,
   sanitizePlainText,
 } from '../utils/validation'
-import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
+import {
+  dismissOnboardingSuccessBanner,
+  downloadWhitelistSampleCsv,
+  showResidentsOnboarding,
+} from '../utils/ukOnboarding'
 import { withTimeout } from '../utils/withTimeout'
 import {
   clearUkSettlementId,
@@ -221,6 +225,9 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   }, [])
 
   function goTab(next: UkTab) {
+    if (tab === 'kpp' && next !== 'kpp' && selectedId) {
+      dismissOnboardingSuccessBanner(selectedId)
+    }
     setTab(next)
     writeAppHash(ukHashFromTab(next))
   }

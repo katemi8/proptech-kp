@@ -73,6 +73,14 @@ export function UkManageSettlementsModal({
     }
   }
 
+  function openEdit(row: UkManageSettlementRow) {
+    onEdit({
+      settlement_id: row.settlement_id,
+      settlement_name: row.settlement_name,
+      uk_contacts: row.uk_contacts,
+    })
+  }
+
   return (
     <Modal title="Управление сообществами" onClose={onClose}>
       <p className="mb-3 text-sm text-stone-600">
@@ -86,85 +94,84 @@ export function UkManageSettlementsModal({
           return (
             <li
               key={row.settlement_id}
-              className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:flex sm:items-center sm:justify-between sm:gap-3"
+              className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
             >
-              <div className="min-w-0">
-                <p className="font-semibold text-pine-900">
-                  {row.settlement_name}
-                  {isSelected && <span className="ml-2 text-xs font-normal text-stone-500">(текущее)</span>}
-                </p>
-                <p className="mt-1 text-sm text-stone-600">
-                  {row.residentCount === null ? 'Жители: …' : `Жителей в списке: ${row.residentCount}`}
-                </p>
-              </div>
-              <div className="mt-3 shrink-0 sm:mt-0">
-                {soleCommunity ? (
-                  <div className="flex flex-col gap-2 sm:items-end">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onEdit({
-                            settlement_id: row.settlement_id,
-                            settlement_name: row.settlement_name,
-                            uk_contacts: row.uk_contacts,
-                          })
-                        }
-                        disabled={busyId !== null}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
-                        aria-label={`Редактировать ${row.settlement_name}`}
-                      >
-                        <Pencil className="h-5 w-5" aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        disabled
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-300"
-                        aria-label="Удалить сообщество"
-                      >
-                        <Trash2 className="h-5 w-5" aria-hidden />
-                      </button>
-                    </div>
-                    <p className="text-xs text-stone-500">Нельзя удалить единственное сообщество</p>
-                  </div>
-                ) : confirmActive ? (
+              {confirmActive ? (
+                <div className="space-y-3">
+                  <p className="font-semibold text-pine-900">
+                    {row.settlement_name}
+                    {isSelected && <span className="ml-2 text-xs font-normal text-stone-500">(текущее)</span>}
+                  </p>
                   <InlineDeleteConfirm
                     active
+                    layout="stacked"
                     message="Удалить КП и все связанные данные?"
                     confirmLabel="Удалить"
                     onConfirm={() => void onDelete(row.settlement_id)}
                     onCancel={() => setConfirmDeleteId(null)}
                     busy={busyId === row.settlement_id}
                   />
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onEdit({
-                          settlement_id: row.settlement_id,
-                          settlement_name: row.settlement_name,
-                          uk_contacts: row.uk_contacts,
-                        })
-                      }
-                      disabled={busyId !== null}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
-                      aria-label={`Редактировать ${row.settlement_name}`}
-                    >
-                      <Pencil className="h-5 w-5" aria-hidden />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(row.settlement_id)}
-                      disabled={busyId !== null}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-red-700 hover:bg-red-50 disabled:opacity-60"
-                      aria-label={`Удалить ${row.settlement_name}`}
-                    >
-                      <Trash2 className="h-5 w-5" aria-hidden />
-                    </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-pine-900">
+                      {row.settlement_name}
+                      {isSelected && <span className="ml-2 text-xs font-normal text-stone-500">(текущее)</span>}
+                    </p>
+                    <p className="mt-1 text-sm text-stone-600">
+                      {row.residentCount === null ? 'Жители: …' : `Жителей в списке: ${row.residentCount}`}
+                    </p>
                   </div>
-                )}
-              </div>
+                  <div className="shrink-0 self-start sm:self-center">
+                    {soleCommunity ? (
+                      <div className="flex flex-col gap-2 sm:items-end">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(row)}
+                            disabled={busyId !== null}
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
+                            aria-label={`Редактировать ${row.settlement_name}`}
+                          >
+                            <Pencil className="h-5 w-5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-200 text-stone-300"
+                            aria-label="Удалить сообщество"
+                          >
+                            <Trash2 className="h-5 w-5" aria-hidden />
+                          </button>
+                        </div>
+                        <p className="text-xs text-stone-500">Нельзя удалить единственное сообщество</p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(row)}
+                          disabled={busyId !== null}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-pine-800 hover:bg-pine-50 disabled:opacity-60"
+                          aria-label={`Редактировать ${row.settlement_name}`}
+                        >
+                          <Pencil className="h-5 w-5" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(row.settlement_id)}
+                          disabled={busyId !== null}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 text-red-700 hover:bg-red-50 disabled:opacity-60"
+                          aria-label={`Удалить ${row.settlement_name}`}
+                        >
+                          <Trash2 className="h-5 w-5" aria-hidden />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </li>
           )
         })}
