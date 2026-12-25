@@ -37,11 +37,20 @@ export async function fetchSettlementById(settlementId: string): Promise<Settlem
 
 export async function checkWhitelistForSettlement(settlementId: string, phone: string) {
   const supabase = requireSupabase()
-  const { data, error } = await supabase.rpc('check_whitelist_for_settlement', {
-    p_settlement_id: settlementId,
-    p_phone: phone,
-  })
-  if (error) rpcError(error, 'Не удалось проверить телефон')
+  const { data, error } = await withTimeout(
+    supabase.rpc('check_whitelist_for_settlement', {
+      p_settlement_id: settlementId,
+      p_phone: phone,
+    }),
+    10_000,
+    'check_whitelist_for_settlement',
+  )
+  if (error) {
+    rpcError(
+      error,
+      'Не удалось проверить телефон (обновите SQL в Supabase: patch-resident-secret-word-demo.sql)',
+    )
+  }
   const row = Array.isArray(data) ? data[0] : data
   return row as {
     found: boolean
@@ -85,8 +94,16 @@ export async function loginResident(phone: string, password: string) {
     const message = toUserError(error, 'Неверный телефон или пароль')
     throw new Error(message.startsWith('Нет связи') ? message : 'Неверный телефон или пароль')
   }
-  await withTimeout(supabase.rpc('sync_resident_memberships'), 12_000, 'sync_resident_memberships')
-  const memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
+  await ensureResidentMembershipsAfterSignIn()
+}
+
+async function ensureResidentMembershipsAfterSignIn() {
+  const supabase = requireSupabase()
+  let memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
+  if (memberships.length === 0) {
+    await withTimeout(supabase.rpc('sync_resident_memberships'), 12_000, 'sync_resident_memberships')
+    memberships = await withTimeout(fetchMyResidentSettlements(), 12_000, 'Загрузка профиля')
+  }
   if (memberships.length === 0) {
     await supabase.auth.signOut()
     throw new Error('Доступ сброшен. Задайте новый пароль во вкладке «Регистрация» или обратитесь в УК.')
@@ -122,15 +139,28 @@ export async function activateResidentForSettlement(
   consent: boolean,
 ) {
   const supabase = requireSupabase()
-  const { error } = await supabase.rpc('activate_resident_for_settlement', {
-    p_settlement_id: settlementId,
-    p_phone: phone,
-    p_password: password,
-    p_secret_word: secretWord,
-    p_consent: consent,
-  })
+  const { error } = await withTimeout(
+    supabase.rpc('activate_resident_for_settlement', {
+      p_settlement_id: settlementId,
+      p_phone: phone,
+      p_password: password,
+      p_secret_word: secretWord,
+      p_consent: consent,
+    }),
+    15_000,
+    'activate_resident_for_settlement',
+  )
   if (error) rpcError(error, 'Не удалось активировать аккаунт')
-  await loginResident(phone, password)
+  const normalized = normalizePhone(phone)
+  if (!normalized) throw new Error('Укажите корректный телефон')
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: residentAuthEmail(normalized),
+    password,
+  })
+  if (signInError) {
+    rpcError(signInError, 'Вход после активации не удался')
+  }
+  await ensureResidentMembershipsAfterSignIn()
 }
 
 export async function recoverResident(phone: string, secretWord: string, newPassword: string) {
