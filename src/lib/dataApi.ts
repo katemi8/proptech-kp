@@ -114,8 +114,13 @@ export async function createSettlement(name: string, ukContacts: string) {
 
 export async function deleteSettlement(settlementId: string) {
   const supabase = requireSupabase()
-  const { error } = await supabase.from('settlements').delete().eq('id', settlementId)
+  const { data, error } = await supabase.from('settlements').delete().eq('id', settlementId).select('id')
   if (error) fail(error, 'Не удалось удалить сообщество')
+  if (!data?.length) {
+    throw new Error(
+      'Сообщество не удалено (нет прав или политика RLS). Примените supabase/patch-settlement-delete-policy.sql.',
+    )
+  }
 }
 
 export async function fetchWhitelist(settlementId: string): Promise<WhitelistResident[]> {

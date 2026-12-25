@@ -89,9 +89,12 @@ const UK_NAV_ITEMS = [
   { id: 'tickets' as UkTab, label: 'Обращения', icon: ClipboardList },
 ] as const
 
-function UkDesktopNav({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab: UkTab) => void }) {
+function UkDesktopTabBar({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab: UkTab) => void }) {
   return (
-    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Разделы кабинета УК">
+    <nav
+      className="mb-4 hidden grid-cols-5 gap-2 md:grid"
+      aria-label="Разделы кабинета УК"
+    >
       {UK_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
         const active = activeId === id
         return (
@@ -100,8 +103,8 @@ function UkDesktopNav({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab:
             type="button"
             onClick={() => onSelect(id)}
             aria-current={active ? 'page' : undefined}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
-              active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
+            className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium ${
+              active ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
             }`}
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden />
@@ -169,11 +172,12 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     return bestId
   }
 
-  async function reloadSettlements(preferId?: string) {
+  async function reloadSettlements(preferId?: string | null) {
     const rows = await withTimeout(fetchMyUkSettlements(), 12_000, 'Загрузка сообществ')
     setSettlements(rows)
-    const nextId = await resolveUkSettlementId(rows, preferId ?? selectedId, {
-      probeScores: Boolean(preferId ?? selectedId),
+    const pick = preferId === undefined ? selectedId : preferId
+    const nextId = await resolveUkSettlementId(rows, pick, {
+      probeScores: Boolean(pick),
     })
     if (nextId) {
       setSelectedId(nextId)
@@ -230,19 +234,28 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   async function handleSettlementsChanged(options?: { deletedId?: string }) {
     const prefer =
-      options?.deletedId && options.deletedId === selectedId ? undefined : selectedId ?? undefined
+      options?.deletedId && options.deletedId === selectedId ? null : undefined
     await reloadSettlements(prefer)
   }
 
-  const logoutButton = (
-    <button
-      type="button"
-      onClick={() => void onLogout()}
-      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm"
-    >
-      <LogOut className="h-4 w-4 shrink-0" aria-hidden />
-      Выйти
-    </button>
+  const headerActions = (
+    <div className="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setManageOpen(true)}
+        className="inline-flex min-h-[42px] items-center rounded-xl border border-stone-300 px-3 py-2 text-sm font-medium text-pine-800"
+      >
+        Управление КП
+      </button>
+      <button
+        type="button"
+        onClick={() => void onLogout()}
+        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+      >
+        <LogOut className="h-4 w-4 shrink-0" aria-hidden />
+        <span className="hidden sm:inline">Выйти</span>
+      </button>
+    </div>
   )
 
   return (
@@ -250,8 +263,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       <CabinetHeader
         maxWidthClass="max-w-4xl"
         title={
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold text-pine-800">
+          <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:gap-3">
+            <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-pine-800">
               <Building2 className="h-4 w-4 shrink-0" aria-hidden />
               Кабинет УК
             </p>
@@ -261,12 +274,10 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               disabled={loading}
               onSelect={selectSettlement}
               onAddCommunity={() => setCreateOpen(true)}
-              onManageCommunities={() => setManageOpen(true)}
             />
           </div>
         }
-        center={selected && !loading ? <UkDesktopNav activeId={tab} onSelect={goTab} /> : undefined}
-        actions={logoutButton}
+        actions={headerActions}
       />
 
       <CabinetMain className="max-w-4xl px-4 md:max-w-4xl md:px-6">
@@ -291,6 +302,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {selected && !loading && (
           <>
+            <UkDesktopTabBar activeId={tab} onSelect={goTab} />
             {tab === 'kpp' && (
               <HomePanel
                 settlementId={selected.settlement_id}

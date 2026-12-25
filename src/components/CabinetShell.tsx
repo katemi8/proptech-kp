@@ -35,11 +35,11 @@ export function CabinetHeader({
   maxWidthClass?: string
 }) {
   return (
-    <header className="border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <header className="overflow-visible border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))]">
       <div
-        className={`mx-auto box-border flex w-full flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4 md:flex-row md:items-center md:justify-between ${maxWidthClass}`}
+        className={`mx-auto box-border flex w-full flex-col gap-3 overflow-visible px-3 py-3 sm:px-4 sm:py-4 md:flex-row md:items-center md:justify-between ${maxWidthClass}`}
       >
-        <div className="min-w-0 md:max-w-[40%] md:flex-shrink-0">
+        <div className="min-w-0 flex-1 overflow-visible md:flex-shrink">
           <div className="text-base font-semibold leading-snug text-pine-900 break-words sm:text-lg">{title}</div>
           {subtitle && <p className="mt-0.5 text-sm text-stone-600 sm:text-base">{subtitle}</p>}
         </div>

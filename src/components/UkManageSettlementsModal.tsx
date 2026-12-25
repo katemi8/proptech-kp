@@ -28,10 +28,11 @@ export function UkManageSettlementsModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const soleCommunity = settlements.length <= 1
+  const soleCommunity = rows.length <= 1
 
   useEffect(() => {
     let cancelled = false
+    setRows(settlements.map((row) => ({ ...row, residentCount: null })))
     void Promise.all(
       settlements.map(async (row) => {
         try {
@@ -54,10 +55,12 @@ export function UkManageSettlementsModal({
     setError('')
     try {
       await deleteSettlement(id)
+      const nextRows = rows.filter((row) => row.settlement_id !== id)
+      setRows(nextRows)
       setConfirmDeleteId(null)
       onNotice('Сообщество удалено')
       await onChanged({ deletedId: id })
-      if (settlements.length <= 1) onClose()
+      if (nextRows.length === 0) onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось удалить')
     } finally {
