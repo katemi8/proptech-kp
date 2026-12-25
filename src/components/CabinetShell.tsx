@@ -36,6 +36,8 @@ export function CabinetHeader({
   actions,
   maxWidthClass = 'max-w-lg md:max-w-3xl',
   centerFrom = 'md',
+  headerClassName = '',
+  innerClassName = '',
 }: {
   title?: CabinetTitle
   subtitle?: string
@@ -45,15 +47,19 @@ export function CabinetHeader({
   actions?: ReactNode
   maxWidthClass?: string
   centerFrom?: 'md' | 'lg'
+  headerClassName?: string
+  innerClassName?: string
 }) {
   const rowFrom = centerFrom === 'lg' ? 'lg:flex-row lg:items-center lg:justify-between lg:gap-4' : 'md:flex-row md:items-center md:justify-between'
   const centerVisible = centerFrom === 'lg' ? 'hidden lg:flex' : 'hidden md:flex'
   const actionsAlign = centerFrom === 'lg' ? 'lg:self-center' : 'md:self-center'
   const titleShrink = centerFrom === 'lg' ? 'lg:shrink-0' : 'md:flex-shrink'
   return (
-    <header className="overflow-visible border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <header
+      className={`overflow-visible border-b border-pine-100 bg-white pt-[max(0.5rem,env(safe-area-inset-top))] ${headerClassName}`}
+    >
       <div
-        className={`mx-auto box-border flex w-full flex-col gap-3 overflow-visible py-3 sm:py-4 ${rowFrom} ${maxWidthClass}`}
+        className={`mx-auto box-border flex w-full flex-col gap-3 overflow-visible py-3 sm:py-4 ${rowFrom} ${maxWidthClass} ${innerClassName}`}
       >
         <div className={`min-w-0 overflow-hidden ${leading ? titleShrink : `flex-1 ${titleShrink}`}`}>
           {leading ?? (
