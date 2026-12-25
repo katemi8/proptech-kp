@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { fetchWhitelist } from '../lib/dataApi'
-import { buildResidentChatInviteText, markInviteCopied, readInviteCopied } from '../utils/ukOnboarding'
+import {
+  buildResidentChatInviteText,
+  markInviteCopied,
+  readInviteCopied,
+  readOnboardingSuccessBannerDismissed,
+} from '../utils/ukOnboarding'
 
 type UkGettingStartedChecklistProps = {
   settlementId: string
@@ -20,10 +25,14 @@ export function UkGettingStartedChecklist({
 }: UkGettingStartedChecklistProps) {
   const [residentCount, setResidentCount] = useState(0)
   const [chatDone, setChatDone] = useState(() => readInviteCopied(settlementId))
+  const [successBannerDismissed, setSuccessBannerDismissed] = useState(() =>
+    readOnboardingSuccessBannerDismissed(settlementId),
+  )
   const chatText = buildResidentChatInviteText(settlementName, settlementId)
 
   useEffect(() => {
     setChatDone(readInviteCopied(settlementId))
+    setSuccessBannerDismissed(readOnboardingSuccessBannerDismissed(settlementId))
     void fetchWhitelist(settlementId)
       .then((residents) => setResidentCount(residents.length))
       .catch(() => setResidentCount(0))
@@ -54,6 +63,7 @@ export function UkGettingStartedChecklist({
   const progress = Math.round((doneCount / steps.length) * 100)
 
   if (allDone) {
+    if (successBannerDismissed) return null
     return (
       <section className="mb-4 rounded-2xl border border-pine-100 bg-pine-50 p-4 text-sm text-pine-900">
         Отлично! Вы всё настроили, сообщество готово к работе
