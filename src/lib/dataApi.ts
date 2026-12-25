@@ -188,9 +188,11 @@ export async function createPass(input: {
   plate: string | null
   taxi: boolean
   visitDate: string
+  validUntil?: string | null
   comment: string
 }) {
   const supabase = requireSupabase()
+  const validUntil = input.validUntil ?? input.visitDate
   const { error } = await supabase.from('guest_passes').insert({
     settlement_id: input.settlementId,
     unit: input.unit,
@@ -198,10 +200,41 @@ export async function createPass(input: {
     plate_number: input.taxi ? null : input.plate,
     is_taxi_or_courier: input.taxi,
     visit_date: input.visitDate,
+    valid_until: validUntil,
     comment: input.comment || null,
     status: 'active',
   })
   if (error) fail(error, 'Не удалось оформить пропуск')
+}
+
+export async function updatePass(input: {
+  id: string
+  plate: string | null
+  taxi: boolean
+  visitDate: string
+  validUntil?: string | null
+  comment: string
+}) {
+  const supabase = requireSupabase()
+  const validUntil = input.validUntil ?? input.visitDate
+  const { error } = await supabase
+    .from('guest_passes')
+    .update({
+      plate_number: input.taxi ? null : input.plate,
+      is_taxi_or_courier: input.taxi,
+      visit_date: input.visitDate,
+      valid_until: validUntil,
+      comment: input.comment || null,
+    })
+    .eq('id', input.id)
+    .eq('status', 'active')
+  if (error) fail(error, 'Не удалось изменить пропуск')
+}
+
+export async function deletePass(id: string) {
+  const supabase = requireSupabase()
+  const { error } = await supabase.from('guest_passes').delete().eq('id', id).eq('status', 'active')
+  if (error) fail(error, 'Не удалось удалить пропуск')
 }
 
 export async function markPassUsed(id: string, overrideReason?: string) {
@@ -325,4 +358,18 @@ export async function updateTicket(
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id)
   if (error) fail(error, 'Не удалось обновить обращение')
+}
+
+export async function rateTicket(id: string, rating: number, ratingComment: string | null) {
+  const supabase = requireSupabase()
+  const { error } = await supabase
+    .from('tickets')
+    .update({
+      rating,
+      rating_comment: ratingComment,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .is('rating', null)
+  if (error) fail(error, 'Не удалось сохранить оценку')
 }

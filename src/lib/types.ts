@@ -65,6 +65,7 @@ export type GuestPass = {
   plate_number: string | null
   is_taxi_or_courier: boolean
   visit_date: string
+  valid_until: string | null
   comment: string | null
   status: GuestPassStatus
   used_at: string | null
@@ -96,6 +97,8 @@ export type Ticket = {
   uk_photo_base64_or_url: string | null
   created_at: string
   updated_at: string
+  rating: number | null
+  rating_comment: string | null
 }
 
 export type GateOverrideReason = 'Спецтранспорт' | 'Звонок жителя' | 'Сбой'

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
-import { compressImage } from '../utils/validation'
+import { compressImage, MAX_PHOTO_UPLOAD_BYTES, PHOTO_UPLOAD_HINT } from '../utils/validation'
 
 type PhotoFieldProps = {
   label: string
@@ -18,6 +18,10 @@ export function PhotoField({ label, value, onChange, required, variant = 'defaul
 
   async function onFile(file: File | undefined) {
     if (!file) return
+    if (file.size > MAX_PHOTO_UPLOAD_BYTES) {
+      setError('Файл слишком большой. Максимальный размер — 5 МБ')
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -38,7 +42,7 @@ export function PhotoField({ label, value, onChange, required, variant = 'defaul
         <input
           id={inputId}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/jpg"
           required={required && !value}
           className="sr-only"
           onChange={(event) => void onFile(event.target.files?.[0])}
@@ -65,6 +69,7 @@ export function PhotoField({ label, value, onChange, required, variant = 'defaul
             </button>
           )}
         </div>
+        <p className="text-xs text-stone-500">{PHOTO_UPLOAD_HINT}</p>
         {fileName && <p className="text-sm text-stone-600">Файл: {fileName}</p>}
         {busy && <p className="text-sm text-stone-500">Сжимаем фото…</p>}
         {error && <p className="text-sm text-red-700">{error}</p>}
@@ -82,12 +87,13 @@ export function PhotoField({ label, value, onChange, required, variant = 'defaul
         <input
           id={inputId}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/jpg"
           required={required && !value}
           className="mt-1 block w-full text-sm"
           onChange={(event) => void onFile(event.target.files?.[0])}
         />
       </label>
+      <p className="text-xs text-stone-500">{PHOTO_UPLOAD_HINT}</p>
       {busy && <p className="text-sm text-stone-500">Сжимаем фото…</p>}
       {error && <p className="text-sm text-red-700">{error}</p>}
       {value && (

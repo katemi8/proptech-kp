@@ -237,6 +237,14 @@ export function isStrongEnoughPassword(password: string): boolean {
   return password.length >= 6
 }
 
+export const MAX_PHOTO_UPLOAD_BYTES = 5 * 1024 * 1024
+
+export const PHOTO_UPLOAD_HINT = 'Форматы: JPG, PNG, WEBP. Максимальный размер — 5 МБ'
+
+export function sanitizePlateInput(value: string): string {
+  return value.replace(/[^\p{L}\p{N}\s-]/gu, '').slice(0, 15)
+}
+
 export function formatNewsDateTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '—'
