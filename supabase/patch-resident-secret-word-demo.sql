@@ -2,6 +2,9 @@
 -- Выполнить целиком в Supabase → SQL → New query → Run.
 
 ALTER TABLE public.whitelist_residents
+  ADD COLUMN IF NOT EXISTS must_reactivate boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.whitelist_residents
   ADD COLUMN IF NOT EXISTS secret_word_hash_or_text text;
 
 DROP FUNCTION IF EXISTS public.activate_resident_for_settlement(uuid, text, text, boolean);
