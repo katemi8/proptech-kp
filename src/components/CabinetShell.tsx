@@ -39,7 +39,7 @@ export function CabinetHeader({
       <div
         className={`mx-auto box-border flex w-full flex-col gap-3 overflow-visible px-3 py-3 sm:px-4 sm:py-4 md:flex-row md:items-center md:justify-between ${maxWidthClass}`}
       >
-        <div className="min-w-0 overflow-visible md:max-w-[40%] md:flex-shrink-0">
+        <div className="min-w-0 flex-1 overflow-visible md:flex-shrink">
           <div className="text-base font-semibold leading-snug text-pine-900 break-words sm:text-lg">{title}</div>
           {subtitle && <p className="mt-0.5 text-sm text-stone-600 sm:text-base">{subtitle}</p>}
         </div>

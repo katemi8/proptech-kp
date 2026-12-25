@@ -89,9 +89,12 @@ const UK_NAV_ITEMS = [
   { id: 'tickets' as UkTab, label: 'Обращения', icon: ClipboardList },
 ] as const
 
-function UkDesktopNav({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab: UkTab) => void }) {
+function UkDesktopTabBar({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab: UkTab) => void }) {
   return (
-    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label="Разделы кабинета УК">
+    <nav
+      className="mb-4 hidden grid-cols-5 gap-2 md:grid"
+      aria-label="Разделы кабинета УК"
+    >
       {UK_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
         const active = activeId === id
         return (
@@ -100,8 +103,8 @@ function UkDesktopNav({ activeId, onSelect }: { activeId: UkTab; onSelect: (tab:
             type="button"
             onClick={() => onSelect(id)}
             aria-current={active ? 'page' : undefined}
-            className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
-              active ? 'bg-pine-700 text-white' : 'text-stone-600 hover:bg-stone-100'
+            className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium ${
+              active ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
             }`}
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden />
@@ -260,8 +263,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       <CabinetHeader
         maxWidthClass="max-w-4xl"
         title={
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold text-pine-800">
+          <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:gap-3">
+            <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-pine-800">
               <Building2 className="h-4 w-4 shrink-0" aria-hidden />
               Кабинет УК
             </p>
@@ -274,7 +277,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             />
           </div>
         }
-        center={selected && !loading ? <UkDesktopNav activeId={tab} onSelect={goTab} /> : undefined}
         actions={headerActions}
       />
 
@@ -300,6 +302,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {selected && !loading && (
           <>
+            <UkDesktopTabBar activeId={tab} onSelect={goTab} />
             {tab === 'kpp' && (
               <HomePanel
                 settlementId={selected.settlement_id}
