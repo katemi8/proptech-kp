@@ -33,8 +33,25 @@ function rpcError(
   fallback: string,
 ): never {
   const raw = error?.message || error?.details || fallback
-  if (error?.code === '42883' || /register_uk_account/i.test(raw)) {
-    throw new Error('В Supabase нет функции register_uk_account. Примените supabase/schema.sql.')
+  if (error?.code === '42883' || /function .* does not exist/i.test(raw)) {
+    if (/register_uk_account/i.test(raw)) {
+      throw new Error('В Supabase нет функции register_uk_account. Примените supabase/schema.sql.')
+    }
+    if (/activate_resident_for_settlement/i.test(raw)) {
+      throw new Error(
+        'В Supabase устарела функция регистрации жителя. Выполните supabase/patch-resident-registration.sql',
+      )
+    }
+    if (/lookup_resident_settlements/i.test(raw)) {
+      throw new Error(
+        'В Supabase нет поиска жителя по телефону. Выполните supabase/patch-resident-registration.sql',
+      )
+    }
+  }
+  if (/PGRST202/i.test(raw) && /activate_resident_for_settlement/i.test(raw)) {
+    throw new Error(
+      'В Supabase устарела функция регистрации жителя. Выполните supabase/patch-resident-registration.sql',
+    )
   }
   throw new Error(toUserError(raw, fallback))
 }
@@ -70,10 +87,7 @@ export async function checkWhitelistForSettlement(settlementId: string, phone: s
     'check_whitelist_for_settlement',
   )
   if (error) {
-    rpcError(
-      error,
-      'Не удалось проверить телефон (обновите SQL в Supabase: patch-resident-secret-word-demo.sql)',
-    )
+    rpcError(error, 'Не удалось проверить телефон в списке жителей')
   }
   const row = Array.isArray(data) ? data[0] : data
   return row as {

@@ -20,6 +20,8 @@ export type WhitelistHit = {
   settlement_id: string
   settlement_name: string
   uk_contacts: string
+  is_activated: boolean
+  must_reactivate: boolean
 }
 
 export type SessionProfile = {

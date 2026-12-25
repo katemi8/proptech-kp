@@ -358,14 +358,21 @@ CREATE OR REPLACE FUNCTION public.lookup_resident_settlements(p_phone text)
 RETURNS TABLE (
   settlement_id uuid,
   settlement_name text,
-  uk_contacts text
+  uk_contacts text,
+  is_activated boolean,
+  must_reactivate boolean
 )
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT s.id, s.name, s.uk_contacts
+  SELECT
+    s.id,
+    s.name,
+    s.uk_contacts,
+    w.is_activated,
+    coalesce(w.must_reactivate, false)
   FROM public.whitelist_residents w
   JOIN public.settlements s ON s.id = w.settlement_id
   WHERE w.phone = public.normalize_phone(p_phone)
