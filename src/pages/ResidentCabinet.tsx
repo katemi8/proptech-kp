@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { LogOut, Megaphone, Plus, Ticket, Car, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Home, List, LogOut, Megaphone, Plus, Ticket, Car, Trash2 } from 'lucide-react'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, ticketStatusLabel } from '../components/ui'
 import { fetchMyResidentSettlements } from '../lib/authApi'
@@ -152,8 +152,11 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
           </section>
         )}
 
+        {selected && !multipleCommunities && tab === 'home' && (
+          <HomeTab membership={selected} onAllNews={() => goTab('news')} onAllPasses={() => goTab('passes')} />
+        )}
         {selected && !multipleCommunities && tab === 'passes' && (
-          <PassesTab membership={selected} onAllNews={() => goTab('news')} />
+          <ResidentPassesTab membership={selected} />
         )}
         {selected && !multipleCommunities && tab === 'news' && <NewsTab settlementId={selected.settlement_id} />}
         {selected && !multipleCommunities && tab === 'tickets' && <TicketsTab membership={selected} />}
@@ -161,10 +164,11 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
 
       {selected && (
         <nav className="fixed inset-x-0 bottom-0 border-t border-pine-100 bg-white">
-          <div className="mx-auto grid max-w-lg grid-cols-3">
+          <div className="mx-auto grid max-w-lg grid-cols-4">
             {(
               [
-                ['passes', 'Главная', Car],
+                ['home', 'Главная', Home],
+                ['passes', 'Пропуска', List],
                 ['news', 'Новости', Megaphone],
                 ['tickets', 'Обращения', Ticket],
               ] as const
@@ -200,29 +204,28 @@ export function ResidentCabinet({ onLogout }: { onLogout: () => Promise<void> })
   )
 }
 
-function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNews: () => void }) {
+function HomeTab({
+  membership,
+  onAllNews,
+  onAllPasses,
+}: {
+  membership: Membership
+  onAllNews: () => void
+  onAllPasses: () => void
+}) {
   const [passes, setPasses] = useState<GuestPass[]>([])
-  const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
   const [newsPreview, setNewsPreview] = useState<NewsItem[]>([])
-  const [passOpen, setPassOpen] = useState(false)
-  const [confirmDeletePassId, setConfirmDeletePassId] = useState<string | null>(null)
-  const [confirmDeleteVehicleId, setConfirmDeleteVehicleId] = useState<string | null>(null)
   const [newsDetail, setNewsDetail] = useState<NewsItem | null>(null)
-  const [passNotice, setPassNotice] = useState('')
-  const [vehicleNotice, setVehicleNotice] = useState('')
-  const [vehicleOpen, setVehicleOpen] = useState(false)
   const [error, setError] = useState('')
   const today = todayIsoDate()
 
   async function load() {
     await expireStalePasses(membership.settlement_id)
-    const [passRows, vehicleRows, newsRows] = await Promise.all([
+    const [passRows, newsRows] = await Promise.all([
       fetchPasses(membership.settlement_id, membership.phone),
-      fetchVehicles(membership.settlement_id, membership.phone),
       fetchNews(membership.settlement_id),
     ])
     setPasses(passRows)
-    setVehicles(vehicleRows)
     setNewsPreview(newsRows.slice(0, 2))
   }
 
@@ -235,17 +238,6 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
   return (
     <section className="space-y-5">
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <button
-        type="button"
-        onClick={() => setPassOpen(true)}
-        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pine-700 text-lg font-medium text-white"
-      >
-        <Plus className="h-5 w-5" aria-hidden />
-        Оформить пропуск
-      </button>
-      {passNotice && (
-        <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">{passNotice}</p>
-      )}
 
       {newsPreview.length > 0 && (
         <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
@@ -262,87 +254,195 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
       )}
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-pine-900">Мои пропуска</h2>
-        {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
-        {homePasses.map((pass) => {
-          const canManage = passEndDate(pass) >= today
-          return (
-            <article key={pass.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
-              {canManage && (
-                <div className="absolute right-3 top-3">
-                  {confirmDeletePassId === pass.id ? (
-                    <InlineDeleteConfirm
-                      active
-                      onConfirm={() =>
-                        void deletePass(pass.id)
-                          .then(load)
-                          .then(() => setConfirmDeletePassId(null))
-                      }
-                      onCancel={() => setConfirmDeletePassId(null)}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
-                      aria-label="Удалить пропуск"
-                      onClick={() => setConfirmDeletePassId(pass.id)}
-                    >
-                      <Trash2 className="h-5 w-5" aria-hidden />
-                    </button>
-                  )}
-                </div>
-              )}
-              <div className="pr-10">
-                <p className="text-lg font-semibold">
-                  {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
-                </p>
-                <p className="text-stone-600">{formatPassSchedule(pass)}</p>
-                {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
-              </div>
-            </article>
-          )
-        })}
-      </div>
-
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-pine-900">Мои постоянные авто</h2>
-          <button type="button" className="text-pine-700 underline" onClick={() => setVehicleOpen(true)}>
-            Добавить
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-pine-900">Актуальные пропуска</h2>
+          <button type="button" onClick={onAllPasses} className="text-sm font-medium text-pine-700 underline">
+            Все пропуска →
           </button>
         </div>
-        {vehicleNotice && (
-          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{vehicleNotice}</p>
-        )}
-        {vehicles.map((vehicle) => (
-          <article key={vehicle.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
-            <div>
-              <p className="text-lg font-semibold">{formatPlateDisplay(vehicle.plate_number)}</p>
-              {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
-            </div>
-            {confirmDeleteVehicleId === vehicle.id ? (
-              <InlineDeleteConfirm
-                active
-                onConfirm={() =>
-                  void deleteVehicle(vehicle.id)
-                    .then(load)
-                    .then(() => setConfirmDeleteVehicleId(null))
-                }
-                onCancel={() => setConfirmDeleteVehicleId(null)}
-              />
-            ) : (
-              <button
-                type="button"
-                className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
-                aria-label="Удалить автомобиль"
-                onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
-              >
-                <Trash2 className="h-5 w-5" aria-hidden />
-              </button>
-            )}
+        {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
+        {homePasses.map((pass) => (
+          <article key={pass.id} className="rounded-2xl bg-white p-4 shadow-sm">
+            <p className="text-lg font-semibold">
+              {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
+            </p>
+            <p className="text-stone-600">{formatPassSchedule(pass)}</p>
+            {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
           </article>
         ))}
       </div>
+
+      {newsDetail && <NewsDetailModal item={newsDetail} onClose={() => setNewsDetail(null)} />}
+    </section>
+  )
+}
+
+type ResidentPassSubTab = 'guest' | 'permanent'
+
+function ResidentPassesTab({ membership }: { membership: Membership }) {
+  const [subTab, setSubTab] = useState<ResidentPassSubTab>('guest')
+  const [passes, setPasses] = useState<GuestPass[]>([])
+  const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
+  const [passOpen, setPassOpen] = useState(false)
+  const [confirmDeletePassId, setConfirmDeletePassId] = useState<string | null>(null)
+  const [confirmDeleteVehicleId, setConfirmDeleteVehicleId] = useState<string | null>(null)
+  const [passNotice, setPassNotice] = useState('')
+  const [vehicleNotice, setVehicleNotice] = useState('')
+  const [vehicleOpen, setVehicleOpen] = useState(false)
+  const [error, setError] = useState('')
+  const today = todayIsoDate()
+
+  async function load() {
+    await expireStalePasses(membership.settlement_id)
+    const [passRows, vehicleRows] = await Promise.all([
+      fetchPasses(membership.settlement_id, membership.phone),
+      fetchVehicles(membership.settlement_id, membership.phone),
+    ])
+    setPasses(passRows)
+    setVehicles(vehicleRows)
+  }
+
+  const sortedPasses = useMemo(() => {
+    const active = passes.filter((pass) => passEndDate(pass) >= today)
+    const past = passes.filter((pass) => passEndDate(pass) < today)
+    const byStartDesc = (a: GuestPass, b: GuestPass) => b.visit_date.localeCompare(a.visit_date)
+    active.sort(byStartDesc)
+    past.sort(byStartDesc)
+    return [...active, ...past]
+  }, [passes, today])
+
+  useEffect(() => {
+    void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
+  }, [membership.settlement_id, membership.phone])
+
+  return (
+    <section className="space-y-4">
+      <h1 className="text-xl font-semibold text-pine-900">Пропуска</h1>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setSubTab('guest')}
+          className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium ${
+            subTab === 'guest' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
+          }`}
+        >
+          Разовые и временные
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('permanent')}
+          className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium ${
+            subTab === 'permanent' ? 'bg-pine-700 text-white' : 'bg-white text-stone-700 shadow-sm'
+          }`}
+        >
+          Постоянные авто
+        </button>
+      </div>
+
+      {subTab === 'guest' && (
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => setPassOpen(true)}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pine-700 text-lg font-medium text-white"
+          >
+            <Plus className="h-5 w-5" aria-hidden />
+            Оформить пропуск
+          </button>
+          {passNotice && (
+            <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">{passNotice}</p>
+          )}
+          {sortedPasses.length === 0 && <p className="text-stone-500">Пропусков пока нет.</p>}
+          {sortedPasses.map((pass) => {
+            const isPast = passEndDate(pass) < today
+            const canManage = !isPast
+            return (
+              <article
+                key={pass.id}
+                className={`relative rounded-2xl bg-white p-4 shadow-sm ${isPast ? 'opacity-70' : ''}`}
+              >
+                {canManage && (
+                  <div className="absolute right-3 top-3">
+                    {confirmDeletePassId === pass.id ? (
+                      <InlineDeleteConfirm
+                        active
+                        onConfirm={() =>
+                          void deletePass(pass.id)
+                            .then(load)
+                            .then(() => setConfirmDeletePassId(null))
+                        }
+                        onCancel={() => setConfirmDeletePassId(null)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                        aria-label="Удалить пропуск"
+                        onClick={() => setConfirmDeletePassId(pass.id)}
+                      >
+                        <Trash2 className="h-5 w-5" aria-hidden />
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div className={canManage ? 'pr-10' : undefined}>
+                  <p className="text-lg font-semibold">
+                    {pass.is_taxi_or_courier ? 'Такси / Курьер' : formatPlateDisplay(pass.plate_number)}
+                  </p>
+                  <p className="text-stone-600">{formatPassSchedule(pass)}</p>
+                  {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
+                  {isPast && <p className="mt-1 text-xs text-stone-500">Срок действия истёк</p>}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
+      {subTab === 'permanent' && (
+        <div className="space-y-3">
+          <button
+            type="button"
+            className="w-full rounded-xl border border-pine-200 bg-white px-4 py-2.5 text-sm font-medium text-pine-800"
+            onClick={() => setVehicleOpen(true)}
+          >
+            + Добавить постоянное авто
+          </button>
+          {vehicleNotice && (
+            <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{vehicleNotice}</p>
+          )}
+          {vehicles.length === 0 && <p className="text-stone-500">Постоянных авто нет.</p>}
+          {vehicles.map((vehicle) => (
+            <article key={vehicle.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+              <div>
+                <p className="text-lg font-semibold">{formatPlateDisplay(vehicle.plate_number)}</p>
+                {vehicle.model_comment && <p className="text-stone-600">{vehicle.model_comment}</p>}
+              </div>
+              {confirmDeleteVehicleId === vehicle.id ? (
+                <InlineDeleteConfirm
+                  active
+                  onConfirm={() =>
+                    void deleteVehicle(vehicle.id)
+                      .then(load)
+                      .then(() => setConfirmDeleteVehicleId(null))
+                  }
+                  onCancel={() => setConfirmDeleteVehicleId(null)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="rounded-lg p-2 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                  aria-label="Удалить автомобиль"
+                  onClick={() => setConfirmDeleteVehicleId(vehicle.id)}
+                >
+                  <Trash2 className="h-5 w-5" aria-hidden />
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
 
       {passOpen && (
         <PassModal
@@ -355,14 +455,13 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
           }}
         />
       )}
-      {newsDetail && <NewsDetailModal item={newsDetail} onClose={() => setNewsDetail(null)} />}
       {vehicleOpen && (
         <VehicleModal
           membership={membership}
           onClose={() => setVehicleOpen(false)}
           onSaved={async () => {
             setVehicleOpen(false)
-            setVehicleNotice('Постоянный пропуск добавлен')
+            setVehicleNotice('Постоянное авто добавлено')
             await load()
           }}
         />
