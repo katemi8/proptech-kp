@@ -1,5 +1,12 @@
 import type { WhitelistResident } from '../lib/types'
-import { inviteUrl } from '../lib/dataApi'
+
+function inviteUrl(inviteCode: string): string {
+  const url = new URL(window.location.href)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('invite', inviteCode)
+  return url.toString()
+}
 
 export const WELCOME_NEWS_TITLE = 'Добро пожаловать в онлайн-сервис нашего посёлка!'
 

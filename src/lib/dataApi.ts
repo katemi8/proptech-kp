@@ -39,15 +39,32 @@ export function inviteUrl(inviteCode: string): string {
 }
 
 export async function expireStalePasses(settlementId: string) {
-  const supabase = requireSupabase()
-  const { error } = await supabase.rpc('expire_stale_guest_passes', { p_settlement_id: settlementId })
-  if (error) {
-    await supabase
+  try {
+    const supabase = requireSupabase()
+    const today = todayIsoDate()
+    const { error } = await supabase.rpc('expire_stale_guest_passes', { p_settlement_id: settlementId })
+    if (!error) return
+
+    const { data: rows } = await supabase
       .from('guest_passes')
-      .update({ status: 'expired' })
+      .select('id, visit_date, valid_until')
       .eq('settlement_id', settlementId)
       .eq('status', 'active')
-      .lt('visit_date', todayIsoDate())
+
+    const staleIds = (rows ?? [])
+      .filter((row) => {
+        const end =
+          row && typeof row === 'object' && 'valid_until' in row && row.valid_until
+            ? String(row.valid_until)
+            : String(row.visit_date)
+        return end < today
+      })
+      .map((row) => row.id)
+
+    if (staleIds.length === 0) return
+    await supabase.from('guest_passes').update({ status: 'expired' }).in('id', staleIds)
+  } catch {
+    // Не блокируем загрузку списков, если авто-истечение недоступно
   }
 }
 
@@ -193,7 +210,7 @@ export async function createPass(input: {
 }) {
   const supabase = requireSupabase()
   const validUntil = input.validUntil ?? input.visitDate
-  const { error } = await supabase.from('guest_passes').insert({
+  const row = {
     settlement_id: input.settlementId,
     unit: input.unit,
     resident_phone: input.phone,
@@ -202,8 +219,21 @@ export async function createPass(input: {
     visit_date: input.visitDate,
     valid_until: validUntil,
     comment: input.comment || null,
-    status: 'active',
-  })
+    status: 'active' as const,
+  }
+  let { error } = await supabase.from('guest_passes').insert(row)
+  if (error && /valid_until|column/i.test(error.message)) {
+    ;({ error } = await supabase.from('guest_passes').insert({
+      settlement_id: input.settlementId,
+      unit: input.unit,
+      resident_phone: input.phone,
+      plate_number: input.taxi ? null : input.plate,
+      is_taxi_or_courier: input.taxi,
+      visit_date: input.visitDate,
+      comment: input.comment || null,
+      status: 'active',
+    }))
+  }
   if (error) fail(error, 'Не удалось оформить пропуск')
 }
 
@@ -317,14 +347,16 @@ export async function updateNews(id: string, title: string, content: string, pin
 export async function fetchTickets(settlementId: string, phone?: string): Promise<Ticket[]> {
   const supabase = requireSupabase()
   let query = supabase.from('tickets').select('*').eq('settlement_id', settlementId)
-  if (phone) {
-    query = query.eq('resident_phone', phone).order('updated_at', { ascending: false })
-  } else {
-    query = query.order('created_at', { ascending: false })
-  }
+  if (phone) query = query.eq('resident_phone', phone)
+  query = query.order('created_at', { ascending: false })
   const { data, error } = await query
   if (error) fail(error, 'Не удалось загрузить обращения')
-  return (data ?? []) as Ticket[]
+  const rows = (data ?? []) as Ticket[]
+  return rows.sort((a, b) => {
+    const aKey = a.updated_at || a.created_at
+    const bKey = b.updated_at || b.created_at
+    return bKey.localeCompare(aKey)
+  })
 }
 
 export async function createTicket(input: {
@@ -353,10 +385,11 @@ export async function updateTicket(
   patch: { status?: TicketStatus; uk_comment?: string | null; uk_photo_base64_or_url?: string | null },
 ) {
   const supabase = requireSupabase()
-  const { error } = await supabase
-    .from('tickets')
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq('id', id)
+  const withStamp = { ...patch, updated_at: new Date().toISOString() }
+  let { error } = await supabase.from('tickets').update(withStamp).eq('id', id)
+  if (error && /updated_at|column/i.test(error.message)) {
+    ;({ error } = await supabase.from('tickets').update(patch).eq('id', id))
+  }
   if (error) fail(error, 'Не удалось обновить обращение')
 }
 
