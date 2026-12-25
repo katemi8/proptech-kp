@@ -1,31 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { fetchNews, fetchWhitelist } from '../lib/dataApi'
-import {
-  markInviteCopied,
-  readChecklistHidden,
-  readInviteCopied,
-  setChecklistHidden,
-  buildResidentChatInviteText,
-} from '../utils/ukOnboarding'
-import type { UkTab } from '../utils/appHash'
+import { readChecklistHidden, readInviteCopied, setChecklistHidden } from '../utils/ukOnboarding'
 
 type UkGettingStartedChecklistProps = {
   settlementId: string
-  settlementName: string
-  inviteCode: string
-  onNavigate: (tab: UkTab, options?: { focusNewsForm?: boolean }) => void
-  onNotice: (message: string) => void
+  onOpenResidents: () => void
+  onOpenNews: () => void
+  onOpenInvite: () => void
+  refreshKey?: number
 }
 
 type StepId = 'created' | 'residents' | 'news' | 'invite'
 
 export function UkGettingStartedChecklist({
   settlementId,
-  settlementName,
-  inviteCode,
-  onNavigate,
-  onNotice,
+  onOpenResidents,
+  onOpenNews,
+  onOpenInvite,
+  refreshKey = 0,
 }: UkGettingStartedChecklistProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [hidden, setHidden] = useState(() => readChecklistHidden(settlementId))
@@ -45,35 +38,27 @@ export function UkGettingStartedChecklist({
         setResidentCount(0)
         setNewsCount(0)
       })
-  }, [settlementId])
+  }, [settlementId, refreshKey])
 
   const steps: Array<{ id: StepId; label: string; done: boolean; action?: () => void }> = [
-    { id: 'created', label: 'Посёлок создан и настроен', done: true },
+    { id: 'created', label: 'Территория создана и настроена', done: true },
     {
       id: 'residents',
       label: 'Добавьте жителей в реестр (Whitelist)',
       done: residentCount > 0,
-      action: () => onNavigate('residents'),
+      action: onOpenResidents,
     },
     {
       id: 'news',
       label: 'Опубликуйте первую новость',
       done: newsCount > 0,
-      action: () => onNavigate('news', { focusNewsForm: true }),
+      action: onOpenNews,
     },
     {
       id: 'invite',
-      label: 'Отправьте приглашение в чат посёлка',
+      label: 'Пригласите жителей в общий чат',
       done: inviteDone,
-      action: () => {
-        void navigator.clipboard
-          .writeText(buildResidentChatInviteText(settlementName, inviteCode))
-          .then(() => {
-            markInviteCopied(settlementId)
-            setInviteDone(true)
-            onNotice('Текст скопирован!')
-          })
-      },
+      action: onOpenInvite,
     },
   ]
 
@@ -99,7 +84,7 @@ export function UkGettingStartedChecklist({
     <section className="mb-4 rounded-2xl border border-pine-100 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-pine-900">Запуск посёлка: шаг за шагом</h2>
+          <h2 className="text-base font-semibold text-pine-900">Запуск сервиса: шаг за шагом</h2>
           <p className="mt-0.5 text-sm text-stone-600">
             {doneCount} из {steps.length} выполнено
           </p>

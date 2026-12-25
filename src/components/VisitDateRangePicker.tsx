@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Calendar } from 'lucide-react'
 import { addIsoDays, formatIsoDateRu } from '../utils/passDisplay'
 import { inputClass } from './ui'
@@ -38,7 +38,6 @@ export function VisitDateRangePicker({
 }: VisitDateRangePickerProps) {
   const [open, setOpen] = useState(false)
   const [anchor, setAnchor] = useState<string | null>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
   const viewFromStart = new Date(`${startDate}T12:00:00`)
   const [viewYear, setViewYear] = useState(viewFromStart.getFullYear())
   const [viewMonth, setViewMonth] = useState(viewFromStart.getMonth())
@@ -47,15 +46,6 @@ export function VisitDateRangePicker({
     endDate !== startDate
       ? `${formatIsoDateRu(startDate)} — ${formatIsoDateRu(endDate)}`
       : formatIsoDateRu(startDate)
-
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (event: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [open])
 
   const matrix = useMemo(() => monthMatrix(viewYear, viewMonth), [viewYear, viewMonth])
 
@@ -104,20 +94,20 @@ export function VisitDateRangePicker({
   const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleString('ru-RU', { month: 'long', year: 'numeric' })
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div className="w-full min-w-0">
       <label className="block text-sm font-medium">
         Дата визита *
         <button
           type="button"
-          className={`${inputClass} mt-1 flex w-full items-center justify-between text-left`}
+          className={`${inputClass} mt-1 flex w-full min-w-0 items-center justify-between text-left`}
           onClick={() => setOpen((v) => !v)}
         >
-          <span>{display}</span>
+          <span className="truncate">{display}</span>
           <Calendar className="h-4 w-4 shrink-0 text-stone-400" aria-hidden />
         </button>
       </label>
       {open && (
-        <div className="absolute z-20 mt-1 w-full min-w-[280px] rounded-xl border border-stone-200 bg-white p-3 shadow-lg">
+        <div className="mt-2 w-full min-w-0 max-w-full overflow-x-hidden rounded-xl border border-stone-200 bg-white p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <button type="button" className="rounded-lg px-2 py-1 text-sm hover:bg-stone-100" onClick={() => shiftMonth(-1)}>
               ←
@@ -127,16 +117,16 @@ export function VisitDateRangePicker({
               →
             </button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-xs text-stone-500">
+          <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-stone-500">
             {WEEKDAYS.map((d) => (
               <span key={d} className="py-1">
                 {d}
               </span>
             ))}
           </div>
-          <div className="mt-1 space-y-1">
+          <div className="mt-1 space-y-0.5">
             {matrix.map((week, wi) => (
-              <div key={wi} className="grid grid-cols-7 gap-1">
+              <div key={wi} className="grid grid-cols-7 gap-0.5">
                 {week.map((iso, di) => {
                   if (!iso) return <span key={di} />
                   const disabled = iso < minDate
@@ -148,7 +138,7 @@ export function VisitDateRangePicker({
                       type="button"
                       disabled={disabled}
                       onClick={() => pickDay(iso)}
-                      className={`min-h-9 rounded-lg text-sm ${
+                      className={`min-h-8 rounded-lg text-sm ${
                         disabled ? 'text-stone-300' : selected ? 'bg-pine-700 text-white' : 'hover:bg-pine-50'
                       } ${isEdge && selected ? 'font-semibold ring-1 ring-pine-900' : ''}`}
                     >

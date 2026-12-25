@@ -114,7 +114,7 @@ export function AuthPage() {
     } catch (err) {
       setSettlement(null)
       setResidentView('invite-missing')
-      setError(toUserError(err, 'Ошибка проверки инвайта'))
+      setError(toUserError(err, 'Ошибка проверки кода доступа'))
     } finally {
       setBusy(false)
     }
@@ -191,7 +191,7 @@ export function AuthPage() {
     event.preventDefault()
     setError('')
     if (!settlement) {
-      setError('Сначала укажите код приглашения')
+      setError('Сначала укажите код доступа')
       return
     }
     if (!isValidPhone(phone)) {
@@ -345,7 +345,7 @@ export function AuthPage() {
                 <Trees className="h-5 w-5" aria-hidden />
                 Кабинет КП
               </p>
-              <h1 className="mt-2 text-2xl font-semibold text-pine-900">Вход в посёлок</h1>
+              <h1 className="mt-2 text-2xl font-semibold text-pine-900">Вход в сервис</h1>
             </header>
 
             <div className="grid grid-cols-2 rounded-2xl bg-white p-1 shadow-sm">
@@ -419,7 +419,7 @@ export function AuthPage() {
                         if (!settlement && inviteInput) void resolveInvite(inviteInput)
                       }}
                     >
-                      Есть код приглашения
+                      Есть код доступа
                     </button>
                   </div>
                 </form>
@@ -563,13 +563,13 @@ export function AuthPage() {
                     {error
                       ? 'Не удалось открыть приглашение'
                       : residentView === 'invite-missing' && inviteInput
-                        ? 'Посёлок не найден'
-                        : 'Код приглашения'}
+                        ? 'Территория не найдена'
+                        : 'Код доступа'}
                   </h2>
                   <p className="text-sm text-stone-600">
                     Откройте ссылку вида <code>?invite=SOSNA-2026</code> или введите код вручную.
                   </p>
-                  <Field id="invite-code" label="Код приглашения">
+                  <Field id="invite-code" label="Код доступа">
                     <input
                       id="invite-code"
                       name="invite"
@@ -795,7 +795,7 @@ export function AuthPage() {
               {error && <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
               {info && <p className="mt-4 rounded-xl bg-pine-50 px-3 py-2 text-sm text-pine-800">{info}</p>}
               {inviteFromUrl && tab === 'resident' && settlement && residentView === 'login' && (
-                <p className="mt-3 text-xs text-stone-500">Инвайт из ссылки: {inviteFromUrl}</p>
+                <p className="mt-3 text-xs text-stone-500">Код доступа из ссылки: {inviteFromUrl}</p>
               )}
             </section>
 
@@ -807,7 +807,7 @@ export function AuthPage() {
               <ul className="mt-3 space-y-1 text-sm text-stone-600">
                 <li>УК: {TEST_UK_EMAIL} / {TEST_UK_PASSWORD}</li>
                 <li>Житель уч. №42: {TEST_RESIDENT_PHONE} / {TEST_RESIDENT_PASSWORD}</li>
-                <li>Инвайт: {TEST_INVITE}, новый житель {formatPhoneDisplay('+79997654321')}</li>
+                <li>Код доступа: {TEST_INVITE}, новый житель {formatPhoneDisplay('+79997654321')}</li>
                 <li>Кодовое слово УК для восстановления: СОСНА</li>
               </ul>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -847,7 +847,7 @@ export function AuthPage() {
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-pine-100 px-3 py-2 text-sm font-medium text-pine-800 sm:col-span-2"
                 >
                   <ClipboardCopy className="h-4 w-4" aria-hidden />
-                  Открыть инвайт нового жителя
+                  Открыть ссылку с кодом доступа
                 </button>
               </div>
             </section>
@@ -868,7 +868,7 @@ export function AuthPage() {
             </div>
             <p className="mt-3 text-sm text-stone-600">
               {legalOpen === 'privacy'
-                ? 'УК посёлка — оператор персональных данных. Сервис обрабатывает телефон, ФИО, участок и госномер только для доступа в КП, пропусков и заявок. Данные одного посёлка не передаются жителям другого КП.'
+                ? 'УК на территории — оператор персональных данных. Наш сервис обрабатывает телефон, ФИО, участок и госномер только для доступа, пропусков и заявок. Данные одной территории не передаются жителям другой.'
                 : 'Житель получает доступ после сверки телефона с белым списком УК. Запрещено передавать пароль третьим лицам. УК отвечает за актуальность whitelist и контакты для сброса доступа.'}
             </p>
           </div>
@@ -898,8 +898,8 @@ export function AuthPage() {
               </button>
             </div>
             <p className="mt-3 text-sm text-stone-600">
-              Пароль жителя сбрасывает УК. Позвоните диспетчеру — после сброса задайте новый пароль по
-              инвайт-ссылке.
+              Пароль жителя сбрасывает УК. Позвоните диспетчеру — после сброса задайте новый пароль по ссылке с
+              кодом доступа.
             </p>
             {forgotContacts.length > 0 ? (
               <ul className="mt-3 space-y-2">
@@ -917,7 +917,7 @@ export function AuthPage() {
               </ul>
             ) : (
               <p className="mt-3 text-sm text-stone-600">
-                Контакты УК указаны в приглашении посёлка. Для тестового КП: +7 (495) 000-11-22.
+                Контакты УК указаны в приглашении на территорию. Для тестового КП: +7 (495) 000-11-22.
               </p>
             )}
           </div>

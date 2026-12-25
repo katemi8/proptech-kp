@@ -8,7 +8,7 @@ function inviteUrl(inviteCode: string): string {
   return url.toString()
 }
 
-export const WELCOME_NEWS_TITLE = 'Добро пожаловать в онлайн-сервис нашего посёлка!'
+export const WELCOME_NEWS_TITLE = 'Добро пожаловать в наш онлайн-сервис!'
 
 export const WELCOME_NEWS_BODY =
   'Уважаемые жители! Теперь всё важное — в одном месте: заказ пропуска на авто или такси за 10 секунд, объявления УК без лишнего шума в чатах и прямые обращения к управляющей компании. Войдите по номеру телефона из реестра УК — SMS не требуются.'
@@ -45,12 +45,12 @@ export function buildResidentChatInviteText(settlementName: string, inviteCode: 
   const link = inviteUrl(inviteCode)
   return `Добрый день, соседи!
 
-Запустили онлайн-сервис посёлка «${settlementName}».
+Запустили онлайн-сервис для территории «${settlementName}».
 
 Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления УК и отправлять обращения напрямую в управляющую компанию.
 
 Вход по номеру телефона из реестра УК (SMS не нужны).
-Инвайт-код: ${inviteCode}
+Код доступа: ${inviteCode}
 Ссылка: ${link}`
 }
 

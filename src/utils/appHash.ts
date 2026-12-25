@@ -20,12 +20,18 @@ export function ensureAppHash(defaultRoute: AppHashRoute) {
   }
 }
 
-export type UkTab = 'kpp' | 'allpasses' | 'residents' | 'news' | 'tickets'
+export type UkTab = 'kpp' | 'passes' | 'residents' | 'news' | 'tickets'
+
+export type UkNavOptions = {
+  passSubTab?: 'today' | 'all'
+  ticketFilter?: 'all' | 'new' | 'in_progress' | 'done'
+}
 
 export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
   switch (hash) {
+    case 'passes':
     case 'allpasses':
-      return 'allpasses'
+      return 'passes'
     case 'residents':
       return 'residents'
     case 'news':
@@ -33,7 +39,6 @@ export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
     case 'tickets':
       return 'tickets'
     case 'home':
-    case 'passes':
     default:
       return 'kpp'
   }
@@ -41,8 +46,8 @@ export function ukTabFromHash(hash: AppHashRoute | null): UkTab {
 
 export function ukHashFromTab(tab: UkTab): AppHashRoute {
   switch (tab) {
-    case 'allpasses':
-      return 'allpasses'
+    case 'passes':
+      return 'passes'
     case 'residents':
       return 'residents'
     case 'news':
@@ -50,7 +55,7 @@ export function ukHashFromTab(tab: UkTab): AppHashRoute {
     case 'tickets':
       return 'tickets'
     case 'kpp':
-      return 'passes'
+      return 'home'
   }
 }
 

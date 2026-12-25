@@ -13,13 +13,10 @@ import {
   Users,
 } from 'lucide-react'
 import { NewsBadgeTag } from '../components/NewsBadgeTag'
-import { PhoneField } from '../components/PhoneField'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
 import { fetchMyUkSettlements } from '../lib/authApi'
 import {
-  addWhitelistResident,
-  createNews,
   createSettlement,
   deleteNews,
   updateNews,
@@ -49,6 +46,7 @@ import {
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { ResidentInviteCard } from '../components/ResidentInviteCard'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
+import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
 import {
@@ -64,7 +62,10 @@ import {
   ukTabFromHash,
   writeAppHash,
   type UkTab,
+  type UkNavOptions,
 } from '../utils/appHash'
+import { passMatchesUkSearch } from '../utils/passSearch'
+import { markInviteCopied } from '../utils/ukOnboarding'
 import {
   formatPassSchedule,
   isPassCoversDate,
@@ -73,16 +74,9 @@ import {
 import {
   formatNewsDateTime,
   formatPhoneDisplay,
-  normalizePhone,
-  platesMatchSearch,
   sanitizePlainText,
 } from '../utils/validation'
-import {
-  WELCOME_NEWS_BODY,
-  WELCOME_NEWS_TITLE,
-  downloadWhitelistSampleCsv,
-  showResidentsOnboarding,
-} from '../utils/ukOnboarding'
+import { downloadWhitelistSampleCsv, showResidentsOnboarding } from '../utils/ukOnboarding'
 import {
   clearUkSettlementId,
   readUkSettlementId,
@@ -99,6 +93,9 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [newsFormFocus, setNewsFormFocus] = useState(false)
+  const [checklistRefresh, setChecklistRefresh] = useState(0)
+  const [passSubTab, setPassSubTab] = useState<'today' | 'all'>('today')
+  const [ticketFilterBoot, setTicketFilterBoot] = useState<'all' | TicketStatus | null>(null)
   const [loading, setLoading] = useState(true)
 
   const selected = settlements.find((row) => row.settlement_id === selectedId) ?? null
@@ -157,13 +154,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
   useEffect(() => {
     void reloadSettlements()
-      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить посёлки'))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось загрузить территории'))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    ensureAppHash('passes')
+    ensureAppHash('home')
     const syncTab = () => setTab(ukTabFromHash(parseAppHash()))
     window.addEventListener('hashchange', syncTab)
     syncTab()
@@ -174,9 +171,15 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
     writeAppHash(ukHashFromTab(next))
   }
 
-  function navigateUk(tab: UkTab, options?: { focusNewsForm?: boolean }) {
+  function navigateUk(tab: UkTab, options?: UkNavOptions & { focusNewsForm?: boolean }) {
     goTab(tab)
     if (options?.focusNewsForm) setNewsFormFocus(true)
+    if (options?.passSubTab) setPassSubTab(options.passSubTab)
+    if (options?.ticketFilter) setTicketFilterBoot(options.ticketFilter)
+  }
+
+  function bumpChecklist() {
+    setChecklistRefresh((value) => value + 1)
   }
 
   async function copyInvite() {
@@ -202,7 +205,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 writeUkSettlementId(event.target.value)
               }}
             >
-              {settlements.length === 0 && <option value="">Нет посёлков</option>}
+              {settlements.length === 0 && <option value="">Нет территорий</option>}
               {settlements.map((row) => (
                 <option key={row.settlement_id} value={row.settlement_id}>
                   {row.settlement_name}
@@ -215,7 +218,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
             >
               <Plus className="h-4 w-4" aria-hidden />
-              Создать новый посёлок
+              Создать новую территорию
             </button>
             <button
               type="button"
@@ -224,7 +227,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-stone-300 px-3 py-2 text-sm disabled:opacity-50"
             >
               <Copy className="h-4 w-4" aria-hidden />
-              Скопировать инвайт-ссылку
+              Скопировать ссылку доступа
             </button>
             <button
               type="button"
@@ -245,8 +248,8 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
 
         {!loading && !selected && (
           <section className="rounded-3xl bg-white p-6 shadow-sm">
-            <h1 className="text-2xl font-semibold text-pine-900">Создайте первый посёлок</h1>
-            <p className="mt-2 text-stone-600">После создания появится инвайт-ссылка для жителей.</p>
+            <h1 className="text-2xl font-semibold text-pine-900">Создайте первую территорию</h1>
+            <p className="mt-2 text-stone-600">После создания появится ссылка с кодом доступа для жителей.</p>
           </section>
         )}
 
@@ -256,7 +259,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
               {(
                 [
                   ['kpp', 'Главная', Car],
-                  ['allpasses', 'Все пропуска', List],
+                  ['passes', 'Пропуска', List],
                   ['residents', 'Жители', Users],
                   ['news', 'Новости', Megaphone],
                   ['tickets', 'Обращения', ClipboardList],
@@ -277,15 +280,19 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             </div>
 
             {tab === 'kpp' && (
-              <KppPanel
+              <HomePanel
                 settlementId={selected.settlement_id}
                 settlementName={selected.settlement_name}
                 inviteCode={selected.invite_code}
                 onNavigate={navigateUk}
                 onNotice={setNotice}
+                checklistRefresh={checklistRefresh}
+                onChecklistBump={bumpChecklist}
               />
             )}
-            {tab === 'allpasses' && <AllPassesPanel settlementId={selected.settlement_id} />}
+            {tab === 'passes' && (
+              <PassesPanel settlementId={selected.settlement_id} subTab={passSubTab} onSubTabChange={setPassSubTab} />
+            )}
             {tab === 'residents' && (
               <ResidentsPanel
                 settlementId={selected.settlement_id}
@@ -301,7 +308,13 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
                 onFocusConsumed={() => setNewsFormFocus(false)}
               />
             )}
-            {tab === 'tickets' && <TicketsPanel settlementId={selected.settlement_id} />}
+            {tab === 'tickets' && (
+              <TicketsPanel
+                settlementId={selected.settlement_id}
+                initialFilter={ticketFilterBoot}
+                onFilterConsumed={() => setTicketFilterBoot(null)}
+              />
+            )}
           </>
         )}
       </main>
@@ -344,14 +357,14 @@ function CreateSettlementModal({
       const created = await createSettlement(cleanName, cleanContacts)
       await onCreated(created.id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось создать посёлок')
+      setError(err instanceof Error ? err.message : 'Не удалось создать территорию')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal title="Новый посёлок" onClose={onClose}>
+    <Modal title="Новая территория" onClose={onClose}>
       <form className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
           Название КП
@@ -384,24 +397,149 @@ function CreateSettlementModal({
   )
 }
 
-function KppPanel({
+type HomeModal = 'resident' | 'news' | 'invite' | null
+
+function HomePanel({
   settlementId,
   settlementName,
   inviteCode,
   onNavigate,
   onNotice,
+  checklistRefresh,
+  onChecklistBump,
 }: {
   settlementId: string
   settlementName: string
   inviteCode: string
-  onNavigate: (tab: UkTab, options?: { focusNewsForm?: boolean }) => void
+  onNavigate: (tab: UkTab, options?: UkNavOptions) => void
   onNotice: (message: string) => void
+  checklistRefresh: number
+  onChecklistBump: () => void
+}) {
+  const [modal, setModal] = useState<HomeModal>(null)
+  const [carsToday, setCarsToday] = useState(0)
+  const [newTickets, setNewTickets] = useState(0)
+  const [residentTotal, setResidentTotal] = useState(0)
+  const today = todayIsoDate()
+
+  useEffect(() => {
+    void Promise.all([fetchPasses(settlementId), fetchTickets(settlementId), fetchWhitelist(settlementId)])
+      .then(([passRows, ticketRows, whitelistRows]) => {
+        const guest = passRows.filter((pass) => pass.resident_phone !== 'manual-override')
+        setCarsToday(guest.filter((pass) => isPassCoversDate(pass, today)).length)
+        setNewTickets(ticketRows.filter((ticket) => ticket.status === 'new').length)
+        setResidentTotal(whitelistRows.length)
+      })
+      .catch(() => {
+        setCarsToday(0)
+        setNewTickets(0)
+        setResidentTotal(0)
+      })
+  }, [settlementId, checklistRefresh, today])
+
+  const kpis = [
+    { label: 'Машины на сегодня', value: carsToday, action: () => onNavigate('passes', { passSubTab: 'today' }) },
+    { label: 'Новые обращения', value: newTickets, action: () => onNavigate('tickets', { ticketFilter: 'new' }) },
+    { label: 'Жители в реестре', value: residentTotal, action: () => onNavigate('residents') },
+  ] as const
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-pine-900">Главная</h1>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setModal('news')}
+            className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+          >
+            + Новость
+          </button>
+          <button
+            type="button"
+            onClick={() => setModal('resident')}
+            className="rounded-xl border border-pine-200 bg-white px-3 py-2 text-sm font-medium text-pine-800"
+          >
+            + Житель
+          </button>
+        </div>
+      </div>
+
+      <UkGettingStartedChecklist
+        settlementId={settlementId}
+        refreshKey={checklistRefresh}
+        onOpenResidents={() => setModal('resident')}
+        onOpenNews={() => setModal('news')}
+        onOpenInvite={() => setModal('invite')}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {kpis.map((kpi) => (
+          <button
+            key={kpi.label}
+            type="button"
+            onClick={kpi.action}
+            className="rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:border-pine-300"
+          >
+            <p className="text-2xl font-semibold text-pine-900">{kpi.value}</p>
+            <p className="mt-1 text-sm text-stone-600">{kpi.label}</p>
+          </button>
+        ))}
+      </div>
+
+      {modal === 'resident' && (
+        <Modal title="Добавить жителя" onClose={() => setModal(null)}>
+          <UkAddResidentForm
+            settlementId={settlementId}
+            onSuccess={() => {
+              setModal(null)
+              onChecklistBump()
+            }}
+          />
+        </Modal>
+      )}
+      {modal === 'news' && (
+        <Modal title="Новая новость" onClose={() => setModal(null)}>
+          <UkPublishNewsForm
+            settlementId={settlementId}
+            onSuccess={() => {
+              setModal(null)
+              onChecklistBump()
+            }}
+          />
+        </Modal>
+      )}
+      {modal === 'invite' && (
+        <Modal title="Приглашение жителям" onClose={() => setModal(null)}>
+          <ResidentInviteCard
+            settlementId={settlementId}
+            settlementName={settlementName}
+            inviteCode={inviteCode}
+            onCopied={() => {
+              markInviteCopied(settlementId)
+              onNotice('Текст скопирован!')
+              onChecklistBump()
+            }}
+          />
+        </Modal>
+      )}
+    </section>
+  )
+}
+
+function PassesPanel({
+  settlementId,
+  subTab,
+  onSubTabChange,
+}: {
+  settlementId: string
+  subTab: 'today' | 'all'
+  onSubTabChange: (tab: 'today' | 'all') => void
 }) {
   const [query, setQuery] = useState('')
   const [passes, setPasses] = useState<GuestPass[]>([])
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
   const [nameMap, setNameMap] = useState<Map<string, string>>(() => new Map())
-  const [section, setSection] = useState<'today' | 'permanent'>('today')
   const [error, setError] = useState('')
   const today = todayIsoDate()
 
@@ -414,178 +552,8 @@ function KppPanel({
         fetchVehicles(settlementId),
         fetchWhitelist(settlementId),
       ])
-      setPasses(passRows)
+      setPasses(passRows.filter((pass) => pass.resident_phone !== 'manual-override'))
       setVehicles(vehicleRows)
-      setNameMap(buildWhitelistNameMap(whitelistRows))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить КПП')
-    }
-  }
-
-  useEffect(() => {
-    void load()
-  }, [settlementId])
-
-  const todayPasses = useMemo(
-    () =>
-      passes.filter(
-        (pass) => pass.resident_phone !== 'manual-override' && isPassCoversDate(pass, today),
-      ),
-    [passes, today],
-  )
-
-  const filteredPasses = todayPasses.filter((pass) => {
-    if (!query.trim()) return true
-    if (pass.is_taxi_or_courier) return 'такси курьер без номера'.includes(query.trim().toLowerCase())
-    return pass.plate_number ? platesMatchSearch(pass.plate_number, query) : false
-  })
-
-  const filteredVehicles = vehicles.filter((vehicle) => !query.trim() || platesMatchSearch(vehicle.plate_number, query))
-
-  async function admit(pass: GuestPass, late = false) {
-    await markPassUsed(pass.id, late ? 'Опоздание' : undefined)
-    await load()
-  }
-
-  return (
-    <section className="space-y-4">
-      <UkGettingStartedChecklist
-        settlementId={settlementId}
-        settlementName={settlementName}
-        inviteCode={inviteCode}
-        onNavigate={onNavigate}
-        onNotice={onNotice}
-      />
-      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      <div className="rounded-3xl bg-white p-4 shadow-sm">
-        <label className="block text-sm font-medium text-stone-700">
-          Поиск по госномеру
-          <div className="relative mt-1">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
-            <input
-              className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              maxLength={15}
-              placeholder="Например: А123ВС77"
-            />
-          </div>
-        </label>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSection('today')}
-            className={`rounded-xl px-3 py-2 text-sm ${section === 'today' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
-          >
-            Ожидаемые гости сегодня
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('permanent')}
-            className={`rounded-xl px-3 py-2 text-sm ${section === 'permanent' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
-          >
-            Белый список постоянных авто
-          </button>
-        </div>
-      </div>
-
-      {section === 'today' && (
-        <div className="space-y-3">
-          {filteredPasses.length === 0 && <p className="text-stone-500">Гостевых пропусков нет.</p>}
-          {filteredPasses.map((pass) => {
-            const expired = isPassExpiredByDate(pass, today)
-            const badge = passStatusLabel(expired ? 'expired' : pass.status)
-            return (
-              <article
-                key={pass.id}
-                className={`rounded-2xl border p-4 ${expired ? 'border-red-200 bg-red-50' : 'border-stone-200 bg-white'}`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-lg font-semibold text-pine-900">
-                      {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
-                    </p>
-                    <p className="text-sm text-stone-600">
-                      Участок №{pass.unit} · {residentDisplayName(nameMap, pass.unit, pass.resident_phone)}
-                    </p>
-                    <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
-                    {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
-                  </div>
-                  <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
-                </div>
-                {pass.status !== 'used' && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {!expired && (
-                      <button
-                        type="button"
-                        onClick={() => void admit(pass)}
-                        className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
-                      >
-                        Пропустить
-                      </button>
-                    )}
-                    {expired && (
-                      <button
-                        type="button"
-                        onClick={() => void admit(pass, true)}
-                        className="rounded-xl bg-amber-600 px-3 py-2 text-sm font-medium text-white"
-                      >
-                        Пропустить (Опоздание)
-                      </button>
-                    )}
-                  </div>
-                )}
-              </article>
-            )
-          })}
-        </div>
-      )}
-
-      {section === 'permanent' && (
-        <div className="overflow-x-auto rounded-3xl bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-pine-50 text-pine-900">
-              <tr>
-                <th className="px-4 py-3">Госномер</th>
-                <th className="px-4 py-3">Участок</th>
-                <th className="px-4 py-3">Комментарий</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredVehicles.map((vehicle) => (
-                <tr key={vehicle.id} className="border-t border-stone-100">
-                  <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
-                  <td className="px-4 py-3">№{vehicle.unit}</td>
-                  <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-    </section>
-  )
-}
-
-function AllPassesPanel({ settlementId }: { settlementId: string }) {
-  const [passes, setPasses] = useState<GuestPass[]>([])
-  const [nameMap, setNameMap] = useState<Map<string, string>>(() => new Map())
-  const [error, setError] = useState('')
-
-  async function load() {
-    setError('')
-    try {
-      await expireStalePasses(settlementId).catch(() => undefined)
-      const [passRows, whitelistRows] = await Promise.all([fetchPasses(settlementId), fetchWhitelist(settlementId)])
-      const guest = passRows
-        .filter((pass) => pass.resident_phone !== 'manual-override')
-        .sort((a, b) => {
-          const aKey = a.created_at || a.visit_date
-          const bKey = b.created_at || b.visit_date
-          return bKey.localeCompare(aKey)
-        })
-      setPasses(guest)
       setNameMap(buildWhitelistNameMap(whitelistRows))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить пропуска')
@@ -596,32 +564,149 @@ function AllPassesPanel({ settlementId }: { settlementId: string }) {
     void load()
   }, [settlementId])
 
+  const todayPasses = useMemo(
+    () => passes.filter((pass) => isPassCoversDate(pass, today)),
+    [passes, today],
+  )
+
+  const allPassesSorted = useMemo(
+    () =>
+      [...passes].sort((a, b) => {
+        const aKey = a.created_at || a.visit_date
+        const bKey = b.created_at || b.visit_date
+        return bKey.localeCompare(aKey)
+      }),
+    [passes],
+  )
+
+  const list = subTab === 'today' ? todayPasses : allPassesSorted
+  const filtered = list.filter((pass) => passMatchesUkSearch(pass, query, nameMap))
+
+  async function admit(pass: GuestPass, late = false) {
+    await markPassUsed(pass.id, late ? 'Опоздание' : undefined)
+    await load()
+  }
+
+  function passBadge(pass: GuestPass) {
+    const expired = isPassExpiredByDate(pass, today)
+    const status = expired && pass.status === 'active' ? 'expired' : pass.status
+    return passStatusLabel(status)
+  }
+
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-pine-900">Все разовые и временные пропуска</h2>
+    <section className="space-y-4">
+      <h1 className="text-xl font-semibold text-pine-900">Пропуска</h1>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
-      {passes.length === 0 && <p className="text-stone-500">Пропусков пока нет.</p>}
-      {passes.map((pass) => {
-        const badge = passStatusLabel(pass.status)
-        return (
-          <article key={pass.id} className="rounded-2xl border border-stone-200 bg-white p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-lg font-semibold text-pine-900">
-                  {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
-                </p>
-                <p className="text-sm text-stone-600">
-                  Участок №{pass.unit} · {residentDisplayName(nameMap, pass.unit, pass.resident_phone)}
-                </p>
-                <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
-                {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
+      <PassesSearchField query={query} onQueryChange={setQuery} />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => onSubTabChange('today')}
+          className={`rounded-xl px-3 py-2 text-sm ${subTab === 'today' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+        >
+          Машины на сегодня
+        </button>
+        <button
+          type="button"
+          onClick={() => onSubTabChange('all')}
+          className={`rounded-xl px-3 py-2 text-sm ${subTab === 'all' ? 'bg-pine-700 text-white' : 'bg-pine-50'}`}
+        >
+          Все пропуска
+        </button>
+      </div>
+
+      <div className="space-y-3">
+        {filtered.length === 0 && <p className="text-stone-500">Пропусков не найдено.</p>}
+        {filtered.map((pass) => {
+          const badge = passBadge(pass)
+          const expired = isPassExpiredByDate(pass, today)
+          return (
+            <article
+              key={pass.id}
+              className={`rounded-2xl border p-4 ${expired && subTab === 'today' ? 'border-red-200 bg-red-50' : 'border-stone-200 bg-white'}`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-lg font-semibold text-pine-900">
+                    {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number || 'Без номера'}
+                  </p>
+                  <p className="text-sm text-stone-600">
+                    {residentDisplayName(nameMap, pass.unit, pass.resident_phone)} · Участок №{pass.unit}
+                  </p>
+                  <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
+                  {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
+                </div>
+                <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
               </div>
-              <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
-            </div>
-          </article>
-        )
-      })}
+              {subTab === 'today' && pass.status !== 'used' && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {!expired && (
+                    <button
+                      type="button"
+                      onClick={() => void admit(pass)}
+                      className="rounded-xl bg-pine-700 px-3 py-2 text-sm font-medium text-white"
+                    >
+                      Пропустить
+                    </button>
+                  )}
+                  {expired && (
+                    <button
+                      type="button"
+                      onClick={() => void admit(pass, true)}
+                      className="rounded-xl bg-amber-600 px-3 py-2 text-sm font-medium text-white"
+                    >
+                      Пропустить (Опоздание)
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          )
+        })}
+      </div>
+
+      <details className="rounded-2xl border border-stone-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-medium text-pine-900">Белый список постоянных авто</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-pine-50 text-pine-900">
+              <tr>
+                <th className="px-4 py-3">Госномер</th>
+                <th className="px-4 py-3">Участок</th>
+                <th className="px-4 py-3">Комментарий</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vehicles.map((vehicle) => (
+                <tr key={vehicle.id} className="border-t border-stone-100">
+                  <td className="px-4 py-3 font-medium">{vehicle.plate_number}</td>
+                  <td className="px-4 py-3">№{vehicle.unit}</td>
+                  <td className="px-4 py-3">{vehicle.model_comment || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </section>
+  )
+}
+
+function PassesSearchField({ query, onQueryChange }: { query: string; onQueryChange: (value: string) => void }) {
+  return (
+    <label className="block text-sm font-medium text-stone-700">
+      Поиск по госномеру или ФИО
+      <div className="relative mt-1">
+        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-stone-400" />
+        <input
+          className="w-full rounded-xl border border-stone-300 py-2.5 pl-9 pr-3"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          maxLength={100}
+          placeholder="Например: А123ВС77 или Иванов"
+        />
+      </div>
+    </label>
   )
 }
 
@@ -638,13 +723,9 @@ function ResidentsPanel({
 }) {
   const [rows, setRows] = useState<WhitelistResident[]>([])
   const [search, setSearch] = useState('')
-  const [unit, setUnit] = useState('')
-  const [phone, setPhone] = useState('')
-  const [fullName, setFullName] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -666,28 +747,6 @@ function ResidentsPanel({
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [settlementId])
 
-  async function onAdd(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    const normalized = normalizePhone(phone)
-    if (!unit.trim() || !normalized) {
-      setError('Укажите участок и корректный телефон')
-      return
-    }
-    setBusy(true)
-    try {
-      await addWhitelistResident(settlementId, sanitizePlainText(unit), normalized, sanitizePlainText(fullName))
-      setUnit('')
-      setPhone('')
-      setFullName('')
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось добавить')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const needsOnboarding = showResidentsOnboarding(rows)
 
   return (
@@ -701,39 +760,9 @@ function ResidentsPanel({
         onCopied={() => onNotice('Текст скопирован!')}
       />
       {needsOnboarding && <ResidentsOnboardingHint onImport={() => setImportOpen(true)} />}
-      <form onSubmit={(event) => void onAdd(event)} className="grid gap-3 rounded-3xl bg-white p-4 shadow-sm md:grid-cols-4">
-        <label className="text-sm font-medium">
-          Участок
-          <input
-            className={inputClass}
-            value={unit}
-            onChange={(event) => setUnit(event.target.value)}
-            required
-            maxLength={20}
-            placeholder="Например: Участок 42А"
-          />
-        </label>
-        <PhoneField id="uk-resident-phone" name="phone" autoComplete="tel" label="Телефон" value={phone} onChange={setPhone} />
-        <label className="text-sm font-medium">
-          ФИО
-          <input
-            className={inputClass}
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-            maxLength={100}
-            placeholder="Например: Иванов Иван Иванович"
-          />
-        </label>
-        <div className="flex items-end gap-2">
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-pine-700 px-3 py-2.5 font-medium text-white disabled:opacity-60"
-          >
-            {busy ? 'Сохранение...' : 'Добавить'}
-          </button>
-        </div>
-      </form>
+      <div className="rounded-3xl bg-white p-4 shadow-sm">
+        <UkAddResidentForm settlementId={settlementId} onSuccess={() => void load()} />
+      </div>
       <button
         type="button"
         onClick={() => setImportOpen(true)}
@@ -783,7 +812,7 @@ function ResidentsPanel({
                     onClick={() =>
                       void resetResidentPassword(row.id)
                         .then(load)
-                        .then(() => setNotice('Пароль сброшен. Житель задаст новый по инвайт-ссылке.'))
+                        .then(() => setNotice('Пароль сброшен. Житель задаст новый пароль по ссылке с кодом доступа.'))
                         .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка сброса'))
                     }
                   >
@@ -917,20 +946,11 @@ function NewsPanel({
   focusForm?: boolean
   onFocusConsumed?: () => void
 }) {
-  const formRef = useRef<HTMLFormElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
   const [items, setItems] = useState<NewsItem[]>([])
-  const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const [badgeKind, setBadgeKind] = useState<NewsBadgeKind>('announcement')
-  const [pinned, setPinned] = useState(false)
   const [editing, setEditing] = useState<NewsItem | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const titleLen = sanitizePlainText(title).length
-  const contentLen = sanitizePlainText(content).length
-  const canPublish = titleLen >= 5 && contentLen >= 10 && !busy
 
   async function load() {
     setItems(await fetchNews(settlementId))
@@ -945,34 +965,6 @@ function NewsPanel({
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     onFocusConsumed?.()
   }, [focusForm, onFocusConsumed])
-
-  function applyWelcomeTemplate() {
-    setTitle(WELCOME_NEWS_TITLE)
-    setContent(WELCOME_NEWS_BODY)
-    setBadgeKind('announcement')
-    setPinned(true)
-  }
-
-  async function onPublish(event: FormEvent) {
-    event.preventDefault()
-    if (!canPublish) return
-    const cleanTitle = sanitizePlainText(title)
-    const cleanContent = sanitizePlainText(content)
-    setError('')
-    setBusy(true)
-    try {
-      await createNews(settlementId, cleanTitle, encodeNewsBody(badgeKind, cleanContent), pinned)
-      setTitle('')
-      setContent('')
-      setBadgeKind('announcement')
-      setPinned(false)
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось опубликовать')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function confirmDelete(itemId: string) {
     try {
@@ -1002,81 +994,9 @@ function NewsPanel({
           </button>
         </div>
       )}
-      <form ref={formRef} onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
-        <button
-          type="button"
-          onClick={applyWelcomeTemplate}
-          className="rounded-xl border border-pine-200 bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800"
-        >
-          Подставить приветственный шаблон
-        </button>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
-          <div className="flex flex-wrap gap-2">
-            {NEWS_BADGE_OPTIONS.map((option) => (
-              <label
-                key={option.id}
-                className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${
-                  badgeKind === option.id ? 'border-pine-600 bg-pine-50' : 'border-stone-200'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="news-badge"
-                  className="sr-only"
-                  checked={badgeKind === option.id}
-                  onChange={() => setBadgeKind(option.id)}
-                />
-                {option.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="block text-sm font-medium">
-          <span className="flex items-baseline justify-between gap-2">
-            Заголовок *
-            <span className="text-xs font-normal text-stone-500">{title.length} / 100</span>
-          </span>
-          <input
-            className={inputClass}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            required
-            minLength={5}
-            maxLength={100}
-            placeholder="Например: Отключение воды 28 декабря"
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          <span className="flex items-baseline justify-between gap-2">
-            Описание *
-            <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
-          </span>
-          <textarea
-            className={`${inputClass} min-h-28`}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            required
-            minLength={10}
-            maxLength={600}
-            placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
-          Закрепить наверху
-        </label>
-        {!canPublish && !busy && (
-          <p className="text-xs text-stone-500">Минимум 5 символов в заголовке и 10 в описании</p>
-        )}
-        <button
-          type="submit"
-          disabled={!canPublish}
-          className="rounded-xl bg-pine-700 px-4 py-2.5 font-medium text-white disabled:opacity-60"
-        >
-          {busy ? 'Отправка...' : 'Опубликовать'}
-        </button>
-      </form>
+      <div ref={formRef} className="rounded-3xl bg-white p-4 shadow-sm">
+        <UkPublishNewsForm settlementId={settlementId} onSuccess={() => void load()} />
+      </div>
       <div className="space-y-3">
         {items.map((item) => {
           const parsed = parseNewsBody(item.content)
@@ -1240,7 +1160,15 @@ function EditNewsModal({
   )
 }
 
-function TicketsPanel({ settlementId }: { settlementId: string }) {
+function TicketsPanel({
+  settlementId,
+  initialFilter,
+  onFilterConsumed,
+}: {
+  settlementId: string
+  initialFilter?: 'all' | TicketStatus | null
+  onFilterConsumed?: () => void
+}) {
   const [items, setItems] = useState<Ticket[]>([])
   const [residentNames, setResidentNames] = useState<Record<string, string>>({})
   const [filter, setFilter] = useState<'all' | TicketStatus>('new')
@@ -1262,6 +1190,14 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [settlementId])
+
+  useEffect(() => {
+    if (!initialFilter) return
+    setFilter(initialFilter)
+    setHeldIds(new Set())
+    setStatusHints({})
+    onFilterConsumed?.()
+  }, [initialFilter, onFilterConsumed])
 
   function selectFilter(next: 'all' | TicketStatus) {
     setFilter(next)

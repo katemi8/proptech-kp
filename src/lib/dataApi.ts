@@ -87,9 +87,9 @@ export async function createSettlement(name: string, ukContacts: string) {
       .select('id, name, invite_code, uk_contacts')
       .single()
     if (!error && data) return data
-    if (error && !/duplicate|unique/i.test(error.message)) fail(error, 'Не удалось создать посёлок')
+    if (error && !/duplicate|unique/i.test(error.message)) fail(error, 'Не удалось создать территорию')
   }
-  throw new Error('Не удалось сгенерировать уникальный инвайт-код')
+  throw new Error('Не удалось сгенерировать уникальный код доступа')
 }
 
 export async function fetchWhitelist(settlementId: string): Promise<WhitelistResident[]> {
