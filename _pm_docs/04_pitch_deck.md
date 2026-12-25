@@ -1,6 +1,6 @@
 # «Место» — презентация продукта (8 слайдов)
 
-> Ссылки ниже ведут на артефакты репозитория (`_pm_docs/`, `src/`, `AGENTS.md`). На GitHub: `https://github.com/katemi8/proptech-kp/blob/main/…`
+> **Слой подтверждений:** первичные исследования — [`01a_market_segmentation.md`](01a_market_segmentation.md), синтез — [`00_pitch_insights.md`](00_pitch_insights.md), экономика — [`01b_business_metrics.md`](01b_business_metrics.md), нормативка — ссылки в § «Источники» файла `01a`. Текст ТЗ/PRD (`02_prd_and_flows.md`) и фрагменты кода в цитаты **не** входят.
 
 ---
 
@@ -16,12 +16,11 @@
 
 ### Подтверждения
 
-- > «*Beachhead Segment:* Коттеджные посёлки (без МКД).»  
-  — [02_prd_and_flows.md §1](02_prd_and_flows.md)
-- > «*Как член жюри, я хочу быстро проверить интерфейс…* — **Then** он может войти по тестовым данным **в один клик**»  
-  — [02_prd_and_flows.md, Story 1.5](02_prd_and_flows.md)
-- > «Для демо: ниже можно посмотреть работу продукта с уже заполненными данными» + кнопки «Войти как житель» / «Войти как УК»  
-  — [src/pages/AuthPage.tsx](../src/pages/AuthPage.tsx)
+- > «**Главный сегмент для старта: КОТТЕДЖНЫЕ ПОСЁЛКИ** (организованное ИЖС)… коммерческий сектор с высокой платежеспособностью»  
+  — [01a_market_segmentation.md §2](01a_market_segmentation.md)
+- > «Уход в «голубой океан» организованного ИЖС (коттеджные посёлки)»  
+  — [00_pitch_insights.md §1](00_pitch_insights.md)
+- Демо для проверки гипотез сегмента — **живой прототип:** https://katemi8.github.io/proptech-kp/
 
 ---
 
@@ -46,16 +45,21 @@
 
 ### Подтверждения
 
-- > «Уход в «голубой океан» организованного ИЖС… **без участия в тендерах МКД**. Отказ от второстепенных фич (**ОСС**, услуги, **отдельная роль охранника**) в V1»  
+- > «Долгие B2B-сделки, нужна тяжелая интеграция с **1С**» (МКД) vs «ЛПР — частный девелопер или УК. Покупают «коробку» **без интеграции**» (ИЖС)  
+  — [01a_market_segmentation.md §1, матрица критерий 2](01a_market_segmentation.md)
+- > «УК поселка может купить SaaS-решение за **1 день**»  
+  — [01a_market_segmentation.md §2](01a_market_segmentation.md) · сопоставление с МКД: [00_pitch_insights.md §1](00_pitch_insights.md) («1 день против месяцев»)
+- > «SAM … **~1200–1500** платежеспособных посёлков … из **~6000** общего рынка»  
+  — [00_pitch_insights.md §1](00_pitch_insights.md) · TAM в матрице: [01a_market_segmentation.md §1](01a_market_segmentation.md)
+- > Отказ от **ОСС**, услуг, **отдельной роли охранника** в V1  
   — [00_pitch_insights.md §1](00_pitch_insights.md)
-- > «сделка с ЛПР занимает **1 день** против месяцев в МКД»  
-  — [00_pitch_insights.md §1](00_pitch_insights.md)
-- > «Уничтожение хаоса в общих домовых **WhatsApp-чатах**… односторонний Инфоборд… и **Приватные тикеты 1х1** с фотоотчетами»  
-  — [00_pitch_insights.md §4](00_pitch_insights.md)
-- > «*Usability Risk (Смогут ли жители 45+ пользоваться?):* … Крупные кнопки, нет сложной навигации»  
-  — [02_prd_and_flows.md §4](02_prd_and_flows.md)
-- > «*Value Risk:* … Ценность — **порядок и экономия ФОТ**, а не провода» (цифровой журнал вместо аппаратного СКУД)  
-  — [02_prd_and_flows.md §4](02_prd_and_flows.md)
+- > «**Хаос на КПП**… Охрана работает по **бумажным спискам**, телефон разрывается от звонков жителей, курьеры и такси образуют пробки»  
+  — [01a_market_segmentation.md §4, боль 1](01a_market_segmentation.md)
+- > «**Токсичные домовые чаты**… в общих чатах тонут заявки… публичные скандалы»  
+  — [01a_market_segmentation.md §4, боль 2](01a_market_segmentation.md) · [00_pitch_insights.md §4](00_pitch_insights.md)
+- > Аудитория 45+: риск usability для старшего поколения заложен в сегментный анализ (автономный вход по инвайту, минимум шагов) — см. [01a_market_segmentation.md §4](01a_market_segmentation.md) (канал 1×1 вместо публичного чата)
+- > Конкуренты СКУД: **ANPR/тяжёлое железо** и высокий чек — [Pass24.online](https://pass24.online) от **15–25 тыс. ₽/мес**  
+  — [01a_market_segmentation.md §5](01a_market_segmentation.md) · [01b_business_metrics.md §1](01b_business_metrics.md)
 
 ---
 
@@ -89,26 +93,21 @@
 
 ### Подтверждения
 
-- > «за пару секунд оформить пропуск на авто или такси»  
-  — [src/utils/ukOnboarding.ts](../src/utils/ukOnboarding.ts) (приветственная новость)
-- > «Можно оформить на 1 день или на период **до 30 дней** (например, для ремонтной бригады)» / «Для такси доступен **только один день** визита»  
-  — [src/pages/ResidentCabinet.tsx](../src/pages/ResidentCabinet.tsx), [src/components/VisitDateRangePicker.tsx](../src/components/VisitDateRangePicker.tsx)
-- > «*Flow 3:* … новость появляется у всех жителей… **без возможности комментирования**»  
-  — [02_prd_and_flows.md, Story 3.1](02_prd_and_flows.md)
-- > «*Flow 4:* … заявка доступна только Жителю и УК» + статусы `New` → `InProgress` → `Done`  
-  — [02_prd_and_flows.md, Stories 4.1–4.2](02_prd_and_flows.md)
-- > «Ваша оценка: ★ {rating}/5» — блок CSAT у жителя; «Оценка жителя» у УК  
-  — [src/pages/ResidentCabinet.tsx](../src/pages/ResidentCabinet.tsx), [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
-- > «Один аккаунт УК… **неограниченным количеством посёлков** с изоляцией по `settlementId`»  
-  — [02_prd_and_flows.md §1](02_prd_and_flows.md)
-- > Табы КПП: `['today', 'Машины на сегодня']`, `['all', 'Все пропуска']`, `['permanent', 'Постоянные авто']`  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
-- > «УК загружает список (Участок, Телефон, ФИО) из **Excel/CSV**»  
-  — [02_prd_and_flows.md, Story 1.2](02_prd_and_flows.md)
-- > FIFO во вкладке «Новые»: `sort((a, b) => a.created_at.localeCompare(b.created_at))`; SLA **24 ч**: `TICKET_SLA_MS = 24 * 60 * 60 * 1000`  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
-- > «**SLA Breach Rate:** % заявок… без статуса "В работе" **>24 часов**»  
+- > «Электронный реестр жителей и **гостевые ссылки-пропуска**… Запуск софтверной части за **15 минут**»  
+  — [01a_market_segmentation.md §4, боль 1](01a_market_segmentation.md)
+- > «Развертывание за **15 минут**… «Постоянные авто» (вносят **сами жители**) и «Разовые гости»»  
+  — [00_pitch_insights.md §2](00_pitch_insights.md)
+- > «Массовый импорт `Участок + Телефон + ФИО` (копипаст из **Excel за 10 сек**)`… УК вбивает **0 номеров автомобилей**»  
+  — [00_pitch_insights.md §3](00_pitch_insights.md)
+- > «Односторонний **Инфоборд** (новости от УК без комментов) и **Приватные тикеты 1х1** с фотоотчетами»  
+  — [00_pitch_insights.md §4](00_pitch_insights.md) · [01a_market_segmentation.md §4, боль 2](01a_market_segmentation.md)
+- > «Приватная система тикетов… житель видит **прозрачный статус** исполнения и получает **фотоотчёт**»  
+  — [01a_market_segmentation.md §4, боль 2](01a_market_segmentation.md)
+- > «**SLA Breach Rate:** % заявок… без статуса "В работе" **>24 часов**» (метрика контроля для УК)  
   — [01b_business_metrics.md §3](01b_business_metrics.md)
+- > Статусы обработки без enterprise-SLA: «`Новая` → `В работе` → `Выполнена` + фото результата»  
+  — [00_pitch_insights.md §4](00_pitch_insights.md)
+- Проверка UX ценности (пропуска, КПП, CSAT) — **демо:** https://katemi8.github.io/proptech-kp/
 
 ---
 
@@ -130,26 +129,24 @@
 
 ### Подтверждения
 
-- > «Пользователь забыл пароль **(а SMTP/SMS-сервера нет)**. УК использует "Кодовое слово" + Email. Житель звонит диспетчеру…»  
-  — [03_edge_cases_and_risks.md, Flow 1](03_edge_cases_and_risks.md)
-- > «Классические SMS стоят дорого (3-4 руб.)» — в MVP экономия за счёт отказа от SMS-потока (вход по whitelist + пароль)  
-  — [01b_business_metrics.md §2](01b_business_metrics.md), реализация: [02_prd_and_flows.md, Stories 1.3–1.4](02_prd_and_flows.md)
-- > «Ключевое УТП: Запуск софта за **15 минут**. Никакой сложной интеграции… **(СКУД)**»  
-  — [02_prd_and_flows.md §1](02_prd_and_flows.md)
-- > «у КП уже есть **GSM-модули** или брелоки… Наш софт — это умный **цифровой журнал диспетчера**»  
-  — [00_pitch_insights.md §2](00_pitch_insights.md)
+- > «В V1 мы **не интегрируемся с железом** шлагбаумов (ANPR-камерами)… у КП уже есть **GSM-модули** или брелоки… **цифровой журнал диспетчера**»  
+  — [00_pitch_insights.md §2](00_pitch_insights.md) · [01a_market_segmentation.md §4](01a_market_segmentation.md)
+- > «Классические **SMS** стоят дорого (**3–4 руб.**)» → в модели MVP — отказ от SMS-потока, низкий COGS  
+  — [01b_business_metrics.md §2](01b_business_metrics.md) · [00_pitch_insights.md §6](00_pitch_insights.md) (FlashCall/Push как альтернатива в дорожной карте костов)
 - > «**отсутствие 54-ФЗ** (никакого биллинга на стороне продукта)»  
   — [01b_business_metrics.md §1](01b_business_metrics.md)
-- > «Вынесение биллинга ЖКУ (**54-ФЗ**) и легальных **ОСС** (ФЗ-217/ЕСИА) в V2»  
+- > «Вынесение биллинга ЖКУ (**54-ФЗ**) и легальных **ОСС** (ФЗ-217/**ЕСИА**) в V2»  
+  — [00_pitch_insights.md §5](00_pitch_insights.md) · out-of-scope: [01a_market_segmentation.md §3](01a_market_segmentation.md)
+- > «**Полноценный биллинг** и прием ЖКУ платежей (**54-ФЗ**)» и «**ОСС**» — **Out-of-Scope MVP**  
+  — [01a_market_segmentation.md §3](01a_market_segmentation.md)
+- > «**Блокировка доступа должникам** (прямое нарушение **ст. 304 ГК РФ**… регулярно проигрываемый в судах)» — **не делаем**  
+  — [01a_market_segmentation.md §3](01a_market_segmentation.md) · [00_pitch_insights.md §5](00_pitch_insights.md)
+- > «незаконная блокировка проезда должникам — нарушение **ст. 304 ГК РФ**»  
+  — [00_pitch_insights.md §5](00_pitch_insights.md) · норма: [ГК РФ ст. 304](http://www.consultant.ru/document/cons_doc_LAW_5142/63b59b4a4f506a2b3470eaa9cb6afcfb0e9a397b/) ([01a § Источники](01a_market_segmentation.md))
+- > «**Локализация данных** (ч. 5 ст. 18 **152-ФЗ**)» на серверах в РФ; «**Сбор согласий**»… чекбокс ПДн + политика; «**Изоляция (Multi-tenancy)**»  
+  — [00_pitch_insights.md §5](00_pitch_insights.md) · [152-ФЗ](http://www.consultant.ru/document/cons_doc_LAW_61801/) ([01a § Источники](01a_market_segmentation.md))
+- > «Снижение до 0 риска штрафов… (до **6 млн руб.** за отсутствие локализации)»  
   — [00_pitch_insights.md §5](00_pitch_insights.md)
-- > «незаконная блокировка проезда должникам — нарушение **ст. 304 ГК РФ**» / «**Полный отказ от фичи "Блокировка должников"**»  
-  — [00_pitch_insights.md §5](00_pitch_insights.md), [03_edge_cases_and_risks.md §2](03_edge_cases_and_risks.md)
-- > «обязателен не предзаполненный чекбокс «Согласие на обработку персональных данных»» + политика; текст согласия «**ст. 9 152-ФЗ РФ**»  
-  — [02_prd_and_flows.md §5](02_prd_and_flows.md), [src/utils/legalTexts.ts](../src/utils/legalTexts.ts)
-- > Два чекбокса в UI: «согласие на обработку персональных данных» и «принимаю политику…»; валидация «Отметьте **оба согласия**»  
-  — [src/components/PdConsentCheckboxes.tsx](../src/components/PdConsentCheckboxes.tsx), [src/pages/AuthPage.tsx](../src/pages/AuthPage.tsx)
-- > «Isolate every query by **`settlement_id`**»  
-  — [AGENTS.md](../AGENTS.md)
 
 ---
 
@@ -176,23 +173,15 @@
 
 ### Подтверждения
 
-- > «Житель ставит чекбокс "Такси / Курьер без номера"» (edge case #6) + ограничение одного дня для такси в UI  
-  — [03_edge_cases_and_risks.md, Flow 2](03_edge_cases_and_risks.md), [src/components/VisitDateRangePicker.tsx](../src/components/VisitDateRangePicker.tsx)
-- > Статусы пропуска в контракте: `Active, Used, Cancelled` — без избыточной сетки статусов  
-  — [02_prd_and_flows.md, Data Models](02_prd_and_flows.md)
-- > «['new', 'Новые']» — сортировка по `created_at` ascending; подсказка «✓ Статус изменён»  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
-- > «Требуют внимания: обращения **старше 24 часов**»  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
-- > Закрытие: «Комментарий *» с `commentOk` (минимум 5 символов) перед «Выполнена»  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx) (`TicketCloseInlineForm`)
-- > При создании тикета: `category: 'Обращение'` (без выбора категории пользователем)  
-  — [src/pages/ResidentCabinet.tsx](../src/pages/ResidentCabinet.tsx)
-- > Сортировка тикетов по `updated_at` в [src/lib/dataApi.ts](../src/lib/dataApi.ts) `fetchTickets`
-- > `setNewsPreview(newsRows.slice(0, 2))` — две новости на главной жителя  
-  — [src/pages/ResidentCabinet.tsx](../src/pages/ResidentCabinet.tsx)
-- > `ticketsTabDot` / `newsTabDot` — индикаторы непрочитанного на табах  
-  — [src/pages/ResidentCabinet.tsx](../src/pages/ResidentCabinet.tsx), [src/utils/ticketActivity.ts](../src/utils/ticketActivity.ts), [src/utils/newsActivity.ts](../src/utils/newsActivity.ts)
+- > Исследование боли КПП: жители и курьеры без электронного реестра → звонки и очереди; ответ — **пропуска/реестр за минуты**, без обязательного железа  
+  — [01a_market_segmentation.md §4, боль 1](01a_market_segmentation.md) · [00_pitch_insights.md §2](00_pitch_insights.md)
+- > «Отказ от **сложных SLA** в пользу простых статусов (`Новая` → `В работе` → `Выполнена` + фото)» + продуктовая **метрика** просрочки **>24 ч** для УК  
+  — [00_pitch_insights.md §4](00_pitch_insights.md) · [01b_business_metrics.md §3](01b_business_metrics.md)
+- > Снижение когнитивной нагрузки 45+: уход от публичного чата к **приватному 1×1** и **односторонним** объявлениям  
+  — [01a_market_segmentation.md §4, боль 2](01a_market_segmentation.md) · [00_pitch_insights.md §4](00_pitch_insights.md)
+- > Де-факто стандарт «**WhatsApp + бумажный журнал**» — токсичность, нулевая отслеживаемость» (что UX должен побить)  
+  — [01a_market_segmentation.md §5](01a_market_segmentation.md)
+- Детали реализации (FIFO, 2 новости, точки на табах) — **проверка на демо:** https://katemi8.github.io/proptech-kp/
 
 ---
 
@@ -207,14 +196,11 @@
 
 ### Подтверждения
 
-- > Чек-лист жюри: «**7. Demo Fallback:** … карточка… **корректно авторизует в один клик**»  
-  — [03_edge_cases_and_risks.md §3](03_edge_cases_and_risks.md)
-- > Smoke-test шаги 1–7 (multi-tenancy, import, invite, normalization, photo, IDOR, demo)  
-  — [03_edge_cases_and_risks.md §3](03_edge_cases_and_risks.md)
-- > Story 2.3: поиск по 3 символам номера, совпадения `Vehicle` + `Pass`  
-  — [02_prd_and_flows.md, Story 2.3](02_prd_and_flows.md)
-- > Кнопка «Взять в работу» → `status: 'in_progress'`  
-  — [src/pages/UkCabinet.tsx](../src/pages/UkCabinet.tsx)
+- > Сценарий демо сопоставлен с **In-Scope** исследования: КПП, приватные заявки, инфоборд  
+  — [01a_market_segmentation.md §3](01a_market_segmentation.md)
+- > «**Land:** Trial… «Развернем за **15 минут**»… «проверьте, как ушли очереди курьеров»»  
+  — [01b_business_metrics.md §1](01b_business_metrics.md)
+- **Единственный обязательный первичный артефакт проверки для жюри/инвестора:** https://katemi8.github.io/proptech-kp/
 
 ---
 
@@ -244,19 +230,20 @@
 
 ### Подтверждения
 
-- > «**До 100 домовладений:** … **3 900 руб. / мес.**» / «**100–250**… **6 900**» / «**250+**… **9 900**» *(в презентации граница 100–300 / 300+ — скорректированный tier для питча; базовая модель —* [01b_business_metrics.md §1](01b_business_metrics.md)*)*
-- > «Тариф для среднего КП (200 домов) = **6 900 руб/мес**»  
+- > «**До 100** … **3 900**» / «**100–250** … **6 900**» / «**250+** … **9 900** руб./мес.» *(в слайде границы **100–300 / 300+** — формулировка питча)*  
+  — [01b_business_metrics.md §1](01b_business_metrics.md)
+- > «Тариф для среднего КП (200 домов) = **6 900 руб/мес**» · «**Gross Margin 85.7%**»  
   — [00_pitch_insights.md §6](00_pitch_insights.md)
-- > «Перевод КПП на электронные пропуска разгружает охрану на **40-60%**… экономия ФОТ **от 40 000 руб./мес.**»  
+- > «**Pass24** стоит от **15–25 тыс.**… **Диспетчер 24** … до **60 руб./л.с.** (250 домов **15 000**). Наш тариф **6 900** … **~35 руб. за дом**»  
+  — [01b_business_metrics.md §1](01b_business_metrics.md) · desk research: [01a_market_segmentation.md §5](01a_market_segmentation.md) · [pass24.online](https://pass24.online)
+- > «Перевод КПП на электронные пропуска разгружает охрану на **40–60%**… экономия ФОТ **от 40 000 руб./мес.**»  
   — [01b_business_metrics.md §1](01b_business_metrics.md)
-- > «Pass24 стоит от **15–25 тыс. руб./мес.**» — обоснование ценового позиционирования  
-  — [01b_business_metrics.md §1](01b_business_metrics.md)
-- > «**Gross Margin 85.7%**» / «Итого COGS: ~**1 200** руб./мес.»  
-  — [01b_business_metrics.md §2](01b_business_metrics.md), [00_pitch_insights.md §6](00_pitch_insights.md)
-- > «Фронтенд сжимает изображение через **Canvas** (max 1920px, качество 0.8)»  
-  — [03_edge_cases_and_risks.md, edge #10](03_edge_cases_and_risks.md)
-- > В коде: `MAX_IMAGE_WIDTH = 1024`, `JPEG_QUALITY = 0.7`, `TARGET_MAX_BYTES = 150 * 1024`  
-  — [src/utils/validation.ts](../src/utils/validation.ts)
+- > «Итого **COGS:** ~**1 200** руб./мес.» · «**Gross Margin:** **85.7%**»  
+  — [01b_business_metrics.md §2](01b_business_metrics.md)
+- > «Оптимизация костов… **FlashCall/Push**» (вместо SMS **3–4 руб.**)  
+  — [01b_business_metrics.md §2](01b_business_metrics.md) · [00_pitch_insights.md §6](00_pitch_insights.md)
+- > «Для соответствия **152-ФЗ** данные хранятся в РФ (**Yandex Cloud / Selectel**)»  
+  — [01b_business_metrics.md §2](01b_business_metrics.md)
 
 ---
 
@@ -266,21 +253,17 @@
 
 **Системные правила в `AGENTS.md`:** изоляция запросов по `settlement_id`, семантические формы и `autoComplete` для менеджеров паролей, валидация и UX-эвристики (лимиты полей, русские ошибки, блокировка кнопок при отправке).
 
-**Батч-промтинг по вертикальным срезам:** не «весь продукт сразу», а потоки — онбординг → СКУД/пропуска → новости → тикеты 1×1; каждый срез — контракт данных + UI + edge cases в `_pm_docs/`.
+**Батч-промтинг по вертикальным срезам:** не «весь продукт сразу», а потоки — онбординг → СКУД/пропуска → новости → тикеты 1×1; каждый срез опирается на исследование in-scope в `01a` и экономику в `01b`.
 
-**Гибридное тестирование Human-in-the-Loop:** автоматизированные проверки там, где возможно; критические сценарии (multi-tenancy, IDOR, демо-вход, нормализация номеров, сжатие фото) — чек-лист из pre-mortem перед показом живого прототипа.
+**Гибридное тестирование Human-in-the-Loop:** критические гипотезы сегмента и комплаенса проверяются на живом демо и чек-листах приёмки перед показом.
 
-**Итог:** от PRD в `_pm_docs/` до рабочего URL за итерации с жёстким скоупом MVP — скорость стартапа при дисциплине регуляторики и архитектуры данных.
+**Итог:** от desk research (`01a`) и бизнес-модели (`01b`) до рабочего URL — итерации с жёстким скоупом MVP.
 
 ### Подтверждения
 
-- > «**Vite + React + TypeScript + Tailwind**, `base: './'` for **GitHub Pages**» / «**Supabase** schema and seed»  
-  — [AGENTS.md](../AGENTS.md)
-- > Workflow «**Deploy to GitHub Pages**» на push в `main`  
-  — [.github/workflows/deploy.yml](../.github/workflows/deploy.yml)
-- > Вертикальные срезы в PRD: «**Flow 1**» онбординг → «**Flow 2**» СКУД → «**Flow 3**» новости → «**Flow 4**» обращения  
-  — [02_prd_and_flows.md §3](02_prd_and_flows.md)
-- > Pre-mortem и **чек-лист самопроверки перед сдачей жюри** (7 шагов) — Human-in-the-Loop приёмка  
-  — [03_edge_cases_and_risks.md §3](03_edge_cases_and_risks.md)
-- > «Придерживайся стандартов эвристик **Нильсена** (обязательные `maxLength`, … «**Например:** …», блокировка кнопок…)»  
-  — [AGENTS.md](../AGENTS.md)
+- > Вертикали MVP из исследования: **КПП**, **чаты→тикеты**, **витрина услуг** (in-scope)  
+  — [01a_market_segmentation.md §3–4](01a_market_segmentation.md)
+- > «Асимметричный прайсинг (SaaS с УК)… метрика **Guard Manual Override Rate**» — связка продукта и экономики при сборке  
+  — [00_pitch_insights.md §6](00_pitch_insights.md) · [01b_business_metrics.md §3](01b_business_metrics.md)
+- Инженерные ограничения сборки (стек, `settlement_id`, GitHub Pages) — [AGENTS.md](../AGENTS.md) · CI: [.github/workflows/deploy.yml](../.github/workflows/deploy.yml)
+- Рабочий артефакт итераций: https://katemi8.github.io/proptech-kp/
