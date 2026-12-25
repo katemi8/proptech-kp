@@ -10,6 +10,7 @@ import {
   Search,
   Users,
 } from 'lucide-react'
+import { NewsBadgeTag } from '../components/NewsBadgeTag'
 import { PhoneField } from '../components/PhoneField'
 import { PhotoField } from '../components/PhotoField'
 import { Modal, StatusBadge, inputClass, passStatusLabel, ticketStatusLabel } from '../components/ui'
@@ -47,6 +48,12 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
+import {
+  encodeNewsBody,
+  NEWS_BADGE_OPTIONS,
+  parseNewsBody,
+  type NewsBadgeKind,
+} from '../utils/newsBadge'
 import {
   ensureAppHash,
   parseAppHash,
@@ -682,10 +689,16 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
   const [items, setItems] = useState<NewsItem[]>([])
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [badgeKind, setBadgeKind] = useState<NewsBadgeKind>('announcement')
   const [pinned, setPinned] = useState(false)
   const [editing, setEditing] = useState<NewsItem | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const titleLen = sanitizePlainText(title).length
+  const contentLen = sanitizePlainText(content).length
+  const canPublish = titleLen >= 5 && contentLen >= 10 && !busy
 
   async function load() {
     setItems(await fetchNews(settlementId))
@@ -697,18 +710,16 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
 
   async function onPublish(event: FormEvent) {
     event.preventDefault()
+    if (!canPublish) return
     const cleanTitle = sanitizePlainText(title)
     const cleanContent = sanitizePlainText(content)
-    if (cleanTitle.length < 5 || cleanContent.length < 10) {
-      setError('Заголовок — минимум 5 символов, текст — минимум 10')
-      return
-    }
     setError('')
     setBusy(true)
     try {
-      await createNews(settlementId, cleanTitle, cleanContent, pinned)
+      await createNews(settlementId, cleanTitle, encodeNewsBody(badgeKind, cleanContent), pinned)
       setTitle('')
       setContent('')
+      setBadgeKind('announcement')
       setPinned(false)
       await load()
     } catch (err) {
@@ -718,10 +729,10 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
     }
   }
 
-  async function onDelete(item: NewsItem) {
-    if (!window.confirm('Удалить эту новость? Действие нельзя отменить.')) return
+  async function confirmDelete(itemId: string) {
     try {
-      await deleteNews(item.id)
+      await deleteNews(itemId)
+      setConfirmDeleteId(null)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось удалить')
@@ -732,12 +743,32 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
     <section className="space-y-4">
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       <form onSubmit={(event) => void onPublish(event)} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
+          <div className="flex flex-wrap gap-2">
+            {NEWS_BADGE_OPTIONS.map((option) => (
+              <label
+                key={option.id}
+                className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${
+                  badgeKind === option.id ? 'border-pine-600 bg-pine-50' : 'border-stone-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="news-badge"
+                  className="sr-only"
+                  checked={badgeKind === option.id}
+                  onChange={() => setBadgeKind(option.id)}
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label className="block text-sm font-medium">
           <span className="flex items-baseline justify-between gap-2">
-            Заголовок
-            <span className="text-xs font-normal text-stone-500">
-              {title.length} / 100
-            </span>
+            Заголовок *
+            <span className="text-xs font-normal text-stone-500">{title.length} / 100</span>
           </span>
           <input
             className={inputClass}
@@ -751,10 +782,8 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
         </label>
         <label className="block text-sm font-medium">
           <span className="flex items-baseline justify-between gap-2">
-            Текст
-            <span className="text-xs font-normal text-stone-500">
-              {content.length} / 2000
-            </span>
+            Описание *
+            <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
           </span>
           <textarea
             className={`${inputClass} min-h-28`}
@@ -762,7 +791,7 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
             onChange={(event) => setContent(event.target.value)}
             required
             minLength={10}
-            maxLength={2000}
+            maxLength={600}
             placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
           />
         </label>
@@ -770,40 +799,64 @@ function NewsPanel({ settlementId }: { settlementId: string }) {
           <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
           Закрепить наверху
         </label>
+        {!canPublish && !busy && (
+          <p className="text-xs text-stone-500">Минимум 5 символов в заголовке и 10 в описании</p>
+        )}
         <button
           type="submit"
-          disabled={busy}
+          disabled={!canPublish}
           className="rounded-xl bg-pine-700 px-4 py-2.5 font-medium text-white disabled:opacity-60"
         >
           {busy ? 'Отправка...' : 'Опубликовать'}
         </button>
       </form>
       <div className="space-y-3">
-        {items.map((item) => (
-          <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'bg-pine-50' : 'bg-white'}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="font-semibold text-pine-900">{item.title}</h3>
-              {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
-            </div>
-            <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
-            <p className="mt-2 whitespace-pre-wrap text-stone-700">{item.content}</p>
-            <div className="mt-3 flex flex-wrap gap-3 text-sm">
-              <button type="button" className="text-pine-700 underline" onClick={() => setEditing(item)}>
-                Редактировать
-              </button>
-              <button
-                type="button"
-                className="text-pine-700 underline"
-                onClick={() => void setNewsPinned(item.id, !item.is_pinned).then(load)}
-              >
-                {item.is_pinned ? 'Открепить' : 'Закрепить'}
-              </button>
-              <button type="button" className="text-red-700 underline" onClick={() => void onDelete(item)}>
-                Удалить
-              </button>
-            </div>
-          </article>
-        ))}
+        {items.map((item) => {
+          const parsed = parseNewsBody(item.content)
+          return (
+            <article key={item.id} className={`rounded-2xl p-4 shadow-sm ${item.is_pinned ? 'bg-pine-50' : 'bg-white'}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <NewsBadgeTag kind={parsed.kind} />
+                  {item.is_pinned && <StatusBadge tone="green">Закреплено</StatusBadge>}
+                </div>
+                <h3 className="w-full font-semibold text-pine-900">{item.title}</h3>
+              </div>
+              <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(item.created_at)}</p>
+              <p className="mt-2 whitespace-pre-wrap text-stone-700">{parsed.text}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                <button type="button" className="text-pine-700 underline" onClick={() => setEditing(item)}>
+                  Редактировать
+                </button>
+                <button
+                  type="button"
+                  className="text-pine-700 underline"
+                  onClick={() => void setNewsPinned(item.id, !item.is_pinned).then(load)}
+                >
+                  {item.is_pinned ? 'Открепить' : 'Закрепить'}
+                </button>
+                {confirmDeleteId === item.id ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="rounded-lg bg-red-600 px-2 py-1 text-white"
+                      onClick={() => void confirmDelete(item.id)}
+                    >
+                      Да, удалить
+                    </button>
+                    <button type="button" className="text-stone-600 underline" onClick={() => setConfirmDeleteId(null)}>
+                      Отмена
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" className="text-red-700 underline" onClick={() => setConfirmDeleteId(item.id)}>
+                    Удалить
+                  </button>
+                )}
+              </div>
+            </article>
+          )
+        })}
       </div>
       {editing && (
         <EditNewsModal
@@ -828,23 +881,26 @@ function EditNewsModal({
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
+  const initial = parseNewsBody(item.content)
   const [title, setTitle] = useState(item.title)
-  const [content, setContent] = useState(item.content)
+  const [content, setContent] = useState(initial.text)
+  const [badgeKind, setBadgeKind] = useState<NewsBadgeKind>(initial.kind ?? 'announcement')
   const [pinned, setPinned] = useState(item.is_pinned)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const titleLen = sanitizePlainText(title).length
+  const contentLen = sanitizePlainText(content).length
+  const canSave = titleLen >= 5 && contentLen >= 10 && !busy
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (!canSave) return
     const cleanTitle = sanitizePlainText(title)
     const cleanContent = sanitizePlainText(content)
-    if (cleanTitle.length < 5 || cleanContent.length < 10) {
-      setError('Заголовок — минимум 5 символов, текст — минимум 10')
-      return
-    }
     setBusy(true)
     try {
-      await updateNews(item.id, cleanTitle, cleanContent, pinned)
+      await updateNews(item.id, cleanTitle, encodeNewsBody(badgeKind, cleanContent), pinned)
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить')
@@ -856,9 +912,31 @@ function EditNewsModal({
   return (
     <Modal title="Редактировать новость" onClose={onClose}>
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-stone-700">Тип новости</legend>
+          <div className="flex flex-wrap gap-2">
+            {NEWS_BADGE_OPTIONS.map((option) => (
+              <label
+                key={option.id}
+                className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${
+                  badgeKind === option.id ? 'border-pine-600 bg-pine-50' : 'border-stone-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="edit-news-badge"
+                  className="sr-only"
+                  checked={badgeKind === option.id}
+                  onChange={() => setBadgeKind(option.id)}
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label className="block text-sm font-medium">
           <span className="flex items-baseline justify-between gap-2">
-            Заголовок
+            Заголовок *
             <span className="text-xs font-normal text-stone-500">{title.length} / 100</span>
           </span>
           <input
@@ -873,8 +951,8 @@ function EditNewsModal({
         </label>
         <label className="block text-sm font-medium">
           <span className="flex items-baseline justify-between gap-2">
-            Текст
-            <span className="text-xs font-normal text-stone-500">{content.length} / 2000</span>
+            Описание *
+            <span className="text-xs font-normal text-stone-500">{content.length} / 600</span>
           </span>
           <textarea
             className={`${inputClass} min-h-28`}
@@ -882,7 +960,7 @@ function EditNewsModal({
             onChange={(event) => setContent(event.target.value)}
             required
             minLength={10}
-            maxLength={2000}
+            maxLength={600}
             placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
           />
         </label>
@@ -890,8 +968,11 @@ function EditNewsModal({
           <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
           Закрепить наверху
         </label>
+        {!canSave && !busy && (
+          <p className="text-xs text-stone-500">Минимум 5 символов в заголовке и 10 в описании</p>
+        )}
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60">
+        <button type="submit" disabled={!canSave} className="w-full rounded-xl bg-pine-700 px-4 py-3 text-white disabled:opacity-60">
           {busy ? 'Сохранение...' : 'Сохранить'}
         </button>
       </form>
@@ -901,19 +982,43 @@ function EditNewsModal({
 
 function TicketsPanel({ settlementId }: { settlementId: string }) {
   const [items, setItems] = useState<Ticket[]>([])
-  const [filter, setFilter] = useState<'all' | TicketStatus>('all')
+  const [residentNames, setResidentNames] = useState<Record<string, string>>({})
+  const [filter, setFilter] = useState<'all' | TicketStatus>('new')
   const [closing, setClosing] = useState<Ticket | null>(null)
   const [error, setError] = useState('')
 
   async function load() {
-    setItems(await fetchTickets(settlementId))
+    const [ticketRows, whitelistRows] = await Promise.all([fetchTickets(settlementId), fetchWhitelist(settlementId)])
+    setItems(ticketRows)
+    const names: Record<string, string> = {}
+    whitelistRows.forEach((row) => {
+      if (row.full_name) names[row.phone] = row.full_name
+    })
+    setResidentNames(names)
   }
 
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [settlementId])
 
-  const visible = items.filter((item) => filter === 'all' || item.status === filter)
+  const counts = useMemo(
+    () => ({
+      new: items.filter((item) => item.status === 'new').length,
+      in_progress: items.filter((item) => item.status === 'in_progress').length,
+      done: items.filter((item) => item.status === 'done').length,
+      all: items.length,
+    }),
+    [items],
+  )
+
+  const visible = useMemo(() => {
+    const filtered = filter === 'all' ? items : items.filter((item) => item.status === filter)
+    const asc = filter === 'new'
+    return [...filtered].sort((a, b) => {
+      const cmp = a.created_at.localeCompare(b.created_at)
+      return asc ? cmp : -cmp
+    })
+  }, [items, filter])
 
   return (
     <section className="space-y-4">
@@ -921,10 +1026,10 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            ['all', 'Все'],
-            ['new', 'Новая'],
+            ['new', 'Новые'],
             ['in_progress', 'В работе'],
-            ['done', 'Выполнена'],
+            ['done', 'Выполнены'],
+            ['all', 'Все'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -933,22 +1038,25 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
             onClick={() => setFilter(id)}
             className={`rounded-xl px-3 py-2 text-sm ${filter === id ? 'bg-pine-700 text-white' : 'bg-white'}`}
           >
-            {label}
+            {label} ({counts[id]})
           </button>
         ))}
       </div>
       {visible.map((ticket) => {
         const badge = ticketStatusLabel(ticket.status)
+        const residentName = residentNames[ticket.resident_phone]
         return (
-          <article key={ticket.id} className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-semibold text-pine-900">
-                  {ticket.category} · участок №{ticket.unit}
-                </p>
-                <p className="mt-1 text-stone-700">{ticket.description}</p>
-              </div>
+          <article key={ticket.id} className="relative rounded-2xl bg-white p-4 shadow-sm">
+            <div className="absolute right-4 top-4">
               <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+            </div>
+            <div className="pr-28">
+              <p className="text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
+              <p className="mt-1 font-semibold text-pine-900">
+                {residentName || 'Житель'}
+                {ticket.unit ? ` · участок №${ticket.unit}` : ''}
+              </p>
+              <p className="mt-2 text-stone-700">{ticket.description}</p>
             </div>
             {ticket.photo_base64_or_url && (
               <img src={ticket.photo_base64_or_url} alt="Фото жителя" className="mt-3 max-h-48 rounded-xl object-cover" />
@@ -961,10 +1069,10 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
               {ticket.status === 'new' && (
                 <button
                   type="button"
-                  className="rounded-xl bg-pine-700 px-3 py-2 text-sm text-white"
+                  className="rounded-xl bg-amber-500 px-3 py-2 text-sm font-semibold text-amber-950"
                   onClick={() => void updateTicket(ticket.id, { status: 'in_progress' }).then(load)}
                 >
-                  В работе
+                  Взять в работу
                 </button>
               )}
               {ticket.status !== 'done' && (
