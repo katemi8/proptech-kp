@@ -42,6 +42,7 @@ import {
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
+import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
 import { parseWhitelistPaste } from '../lib/csvWhitelist'
 import { buildWhitelistNameMap, residentDisplayName } from '../utils/whitelistLookup'
 import { encodeNewsBody, parseNewsBody } from '../utils/newsBadge'
