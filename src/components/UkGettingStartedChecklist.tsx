@@ -26,7 +26,7 @@ export function UkGettingStartedChecklist({
   const [successBannerDismissed, setSuccessBannerDismissed] = useState(() =>
     readOnboardingSuccessBannerDismissed(settlementId),
   )
-  const chatText = buildResidentChatInviteText(settlementId)
+  const chatText = buildResidentChatInviteText()
 
   useEffect(() => {
     setChatDone(readInviteCopied(settlementId))

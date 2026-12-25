@@ -44,26 +44,15 @@ export function isTestSosnaSettlement(settlementId: string): boolean {
   return settlementId === TEST_SOSNA_SETTLEMENT_ID
 }
 
-export function communityServiceUrl(settlementId: string): string {
-  const url = new URL(window.location.href)
-  url.search = ''
-  url.hash = ''
-  url.searchParams.set('community', settlementId)
-  return url.toString()
-}
+/** Текст для общего чата посёлка (без привязки к КП по ссылке). */
+export const RESIDENT_CHAT_INVITE_TEXT = `Добрый день, соседи!
 
-export function readCommunityIdFromUrl(): string | null {
-  const id = new URLSearchParams(window.location.search).get('community')?.trim()
-  return id || null
-}
-
-export function buildResidentChatInviteText(settlementId: string): string {
-  const link = communityServiceUrl(settlementId)
-  return `Добрый день, соседи!
-
-Запустили онлайн-сервис Место: ${link}
+Запустили онлайн-сервис Место: https://katemi8.github.io/proptech-kp/
 
 Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления УК и отправлять обращения напрямую в управляющую компанию.`
+
+export function buildResidentChatInviteText(): string {
+  return RESIDENT_CHAT_INVITE_TEXT
 }
 
 export function isDemoWhitelistRow(row: WhitelistResident): boolean {

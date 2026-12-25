@@ -1,9 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Building2, Home, Trees } from 'lucide-react'
 import {
   activateResidentForSettlement,
   checkWhitelistForSettlement,
-  fetchSettlementById,
   loginResident,
   loginUk,
   lookupResidentSettlements,
@@ -12,8 +11,6 @@ import {
   registerUk,
   toUserError,
 } from '../lib/authApi'
-import { readCommunityIdFromUrl } from '../utils/ukOnboarding'
-import type { SettlementPublic } from '../lib/types'
 import { PhoneField } from '../components/PhoneField'
 import { PdConsentCheckboxes } from '../components/PdConsentCheckboxes'
 import { LegalDocModal } from '../components/LegalDocModal'
@@ -87,7 +84,6 @@ export function AuthPage() {
   const [tab, setTab] = useState<RoleTab>('resident')
   const [residentSubTab, setResidentSubTab] = useState<ResidentSubTab>('login')
   const [ukView, setUkView] = useState<UkView>('login')
-  const [settlement, setSettlement] = useState<SettlementPublic | null>(null)
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [passwordRepeat, setPasswordRepeat] = useState('')
@@ -186,34 +182,6 @@ export function AuthPage() {
     return true
   }
 
-  useEffect(() => {
-    const communityId = readCommunityIdFromUrl()
-    if (communityId) void openCommunityLink(communityId)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  async function openCommunityLink(communityId: string) {
-    setError('')
-    setInfo('')
-    setBusy(true)
-    try {
-      const found = await fetchSettlementById(communityId)
-      if (!found) {
-        setError('Ссылка на сообщество недействительна')
-        setResidentSubTab('login')
-        return
-      }
-      setSettlement(found)
-      setTab('resident')
-      setResidentSubTab('register')
-      setInfo(`Регистрация в сообществе «${found.name}»`)
-    } catch (err) {
-      setError(toUserError(err, 'Не удалось открыть ссылку'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function onResidentLogin(event: FormEvent) {
     event.preventDefault()
     setError('')
@@ -244,19 +212,11 @@ export function AuthPage() {
         setError(NOT_IN_RESIDENT_LIST_MESSAGE)
         return
       }
-      let settlementId: string
-      if (settlement?.id) {
-        if (!hits.some((row) => row.settlement_id === settlement.id)) {
-          setError(NOT_IN_RESIDENT_LIST_MESSAGE)
-          return
-        }
-        settlementId = settlement.id
-      } else if (hits.length > 1) {
+      if (hits.length > 1) {
         setError('Номер указан в нескольких сообществах. Обратитесь в УК.')
         return
-      } else {
-        settlementId = hits[0].settlement_id
       }
+      const settlementId = hits[0].settlement_id
       const check = await checkWhitelistForSettlement(settlementId, phone)
       if (!check.found) {
         setError(NOT_IN_RESIDENT_LIST_MESSAGE)
@@ -422,11 +382,6 @@ export function AuthPage() {
               {tab === 'resident' && (
                 <div className="space-y-4">
                   <h2 className="text-xl font-semibold text-pine-900">Житель</h2>
-                  {settlement && residentSubTab === 'register' && (
-                    <p className="rounded-xl bg-pine-50 px-3 py-2 text-sm font-medium text-pine-800">
-                      Сообщество «{settlement.name}»
-                    </p>
-                  )}
                   {residentSubTab === 'recover' ? (
                     <form name="resident-recover" onSubmit={onResidentRecover} className="space-y-4">
                       <h3 className="text-lg font-semibold text-pine-900">Восстановление пароля жителя</h3>

@@ -12,7 +12,6 @@ import { toUserError } from './authApi'
 import {
   AUTO_WELCOME_NEWS_BODY,
   AUTO_WELCOME_NEWS_TITLE,
-  communityServiceUrl,
   isTestSosnaSettlement,
 } from '../utils/ukOnboarding'
 import { encodeNewsBody } from '../utils/newsBadge'
@@ -36,10 +35,6 @@ export function makeInviteCode(): string {
     code += alphabet[Math.floor(Math.random() * alphabet.length)]
   }
   return code
-}
-
-export function communityInviteUrl(settlementId: string): string {
-  return communityServiceUrl(settlementId)
 }
 
 export async function expireStalePasses(settlementId: string) {

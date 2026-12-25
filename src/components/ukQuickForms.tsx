@@ -156,6 +156,7 @@ export function UkPublishNewsForm({
           maxLength={100}
           placeholder="Например: Отключение воды 28 декабря"
         />
+        <p className="mt-1 text-xs text-stone-500">Минимум 5 символов</p>
       </label>
       <label className="block text-sm font-medium">
         <span className="flex items-baseline justify-between gap-2">
@@ -169,6 +170,7 @@ export function UkPublishNewsForm({
           maxLength={600}
           placeholder="Например: Уважаемые жители! С 10:00 до 14:00..."
         />
+        <p className="mt-1 text-xs text-stone-500">Минимум 10 символов</p>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} />
