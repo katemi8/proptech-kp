@@ -180,6 +180,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       writeUkSettlementId(nextId)
     } else {
       setSelectedId(null)
+      clearUkSettlementId()
     }
   }
 
