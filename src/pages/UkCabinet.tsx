@@ -64,6 +64,11 @@ import {
   type UkTab,
 } from '../utils/appHash'
 import {
+  formatPassSchedule,
+  isPassCoversDate,
+  isPassExpiredByDate,
+} from '../utils/passDisplay'
+import {
   formatNewsDateTime,
   formatPhoneDisplay,
   normalizePhone,
@@ -332,7 +337,7 @@ function KppPanel({ settlementId }: { settlementId: string }) {
       passes.filter(
         (pass) =>
           pass.resident_phone !== 'manual-override' &&
-          (pass.visit_date === today || pass.status === 'expired' || (pass.status === 'active' && pass.visit_date < today)),
+          (isPassCoversDate(pass, today) || isPassExpiredByDate(pass, today) || pass.status === 'used'),
       ),
     [passes, today],
   )
@@ -405,7 +410,7 @@ function KppPanel({ settlementId }: { settlementId: string }) {
         <div className="space-y-3">
           {filteredPasses.length === 0 && <p className="text-stone-500">Гостевых пропусков нет.</p>}
           {filteredPasses.map((pass) => {
-            const expired = pass.status === 'expired' || (pass.status === 'active' && pass.visit_date < today)
+            const expired = isPassExpiredByDate(pass, today)
             const badge = passStatusLabel(expired ? 'expired' : pass.status)
             return (
               <article
@@ -418,6 +423,7 @@ function KppPanel({ settlementId }: { settlementId: string }) {
                       {pass.is_taxi_or_courier ? 'Такси/Курьер' : pass.plate_number}
                     </p>
                     <p className="text-sm text-stone-600">Участок №{pass.unit}</p>
+                    <p className="text-sm text-stone-600">{formatPassSchedule(pass)}</p>
                     {pass.comment && <p className="mt-1 text-sm text-stone-600">{pass.comment}</p>}
                   </div>
                   <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
@@ -1100,6 +1106,12 @@ function TicketsPanel({ settlementId }: { settlementId: string }) {
             {ticket.uk_photo_base64_or_url && (
               <img src={ticket.uk_photo_base64_or_url} alt="Фотоотчёт УК" className="mt-3 max-h-48 rounded-xl object-cover" />
             )}
+            {ticket.rating != null && (
+              <p className="mt-2 text-sm text-stone-700">
+                Оценка жителя: ★ {ticket.rating}/5
+                {ticket.rating_comment ? ` — ${ticket.rating_comment}` : ''}
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
               {ticket.status === 'new' && (
                 <button
@@ -1154,10 +1166,6 @@ function CloseTicketModal({
   const [busy, setBusy] = useState(false)
 
   async function onSave() {
-    if (!photo) {
-      setError('Для закрытия нужен фотоотчёт')
-      return
-    }
     setBusy(true)
     try {
       const ukComment = sanitizePlainText(comment) || null
@@ -1194,7 +1202,7 @@ function CloseTicketModal({
             placeholder="Например: Мастер выехал, починим до 15:00"
           />
         </label>
-        <PhotoField label="Фотоотчёт" value={photo} onChange={setPhoto} required />
+        <PhotoField label="Фотоотчёт (необязательно)" value={photo} onChange={setPhoto} />
         {error && <p className="text-sm text-red-700">{error}</p>}
         <button
           type="button"

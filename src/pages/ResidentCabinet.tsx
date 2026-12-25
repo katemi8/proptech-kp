@@ -7,13 +7,16 @@ import {
   addVehicle,
   createPass,
   createTicket,
+  deletePass,
   deleteVehicle,
   expireStalePasses,
   fetchNews,
   fetchPasses,
   fetchTickets,
   fetchVehicles,
+  rateTicket,
   todayIsoDate,
+  updatePass,
 } from '../lib/dataApi'
 import { requireSupabase } from '../lib/supabase'
 import { ResidentNewsCard } from '../components/ResidentNewsCard'
@@ -26,8 +29,13 @@ import {
   writeAppHash,
   type ResidentTab,
 } from '../utils/appHash'
-import { hasUnreadUkTicketUpdates, markTicketsTabSeen } from '../utils/ticketActivity'
-import { formatNewsDateTime, sanitizePlainText } from '../utils/validation'
+import {
+  addIsoDays,
+  formatPassSchedule,
+  isPassRelevantForHome,
+} from '../utils/passDisplay'
+import { hasUnreadUkTicketUpdates, markTicketsTabSeen, readTicketsTabSeenAt, wasTicketUpdatedByUk } from '../utils/ticketActivity'
+import { formatNewsDateTime, sanitizePlainText, sanitizePlateInput } from '../utils/validation'
 
 const SETTLEMENT_KEY = 'proptech.settlementId'
 
@@ -179,8 +187,13 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
   const [vehicles, setVehicles] = useState<PermanentVehicle[]>([])
   const [newsPreview, setNewsPreview] = useState<NewsItem[]>([])
   const [passOpen, setPassOpen] = useState(false)
+  const [editingPass, setEditingPass] = useState<GuestPass | null>(null)
+  const [confirmDeletePassId, setConfirmDeletePassId] = useState<string | null>(null)
+  const [passNotice, setPassNotice] = useState('')
+  const [vehicleNotice, setVehicleNotice] = useState('')
   const [vehicleOpen, setVehicleOpen] = useState(false)
   const [error, setError] = useState('')
+  const today = todayIsoDate()
 
   async function load() {
     await expireStalePasses(membership.settlement_id)
@@ -191,8 +204,10 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
     ])
     setPasses(passRows)
     setVehicles(vehicleRows)
-    setNewsPreview(newsRows.slice(0, 3))
+    setNewsPreview(newsRows.slice(0, 2))
   }
+
+  const homePasses = passes.filter((pass) => isPassRelevantForHome(pass, today))
 
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
@@ -207,8 +222,11 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
         className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pine-700 text-lg font-medium text-white"
       >
         <Plus className="h-5 w-5" aria-hidden />
-        Оформить пропуск на гостя
+        Оформить пропуск
       </button>
+      {passNotice && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-800">{passNotice}</p>
+      )}
 
       {newsPreview.length > 0 && (
         <section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
@@ -226,19 +244,49 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold text-pine-900">Мои пропуска</h2>
-        {passes.length === 0 && <p className="text-stone-500">Пропусков пока нет.</p>}
-        {passes.map((pass) => {
+        {homePasses.length === 0 && <p className="text-stone-500">Актуальных пропусков нет.</p>}
+        {homePasses.map((pass) => {
           const badge = passStatusLabel(pass.status)
+          const canManage = pass.status === 'active'
           return (
             <article key={pass.id} className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-lg font-semibold">{pass.is_taxi_or_courier ? 'Такси / Курьер' : pass.plate_number}</p>
-                  <p className="text-stone-600">{pass.visit_date}</p>
+                  <p className="text-stone-600">{formatPassSchedule(pass)}</p>
                   {pass.comment && <p className="mt-1 text-stone-600">{pass.comment}</p>}
                 </div>
                 <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
               </div>
+              {canManage && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                  <button type="button" className="text-pine-700 underline" onClick={() => setEditingPass(pass)}>
+                    Изменить
+                  </button>
+                  {confirmDeletePassId === pass.id ? (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="rounded-lg bg-red-600 px-2 py-1 text-white"
+                        onClick={() =>
+                          void deletePass(pass.id)
+                            .then(load)
+                            .then(() => setConfirmDeletePassId(null))
+                        }
+                      >
+                        Да, удалить
+                      </button>
+                      <button type="button" className="underline" onClick={() => setConfirmDeletePassId(null)}>
+                        Отмена
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="text-red-700 underline" onClick={() => setConfirmDeletePassId(pass.id)}>
+                      Удалить
+                    </button>
+                  )}
+                </div>
+              )}
             </article>
           )
         })}
@@ -251,6 +299,9 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
             Добавить
           </button>
         </div>
+        {vehicleNotice && (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{vehicleNotice}</p>
+        )}
         {vehicles.map((vehicle) => (
           <article key={vehicle.id} className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm">
             <div>
@@ -268,12 +319,18 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
         ))}
       </div>
 
-      {passOpen && (
+      {(passOpen || editingPass) && (
         <PassModal
           membership={membership}
-          onClose={() => setPassOpen(false)}
-          onSaved={async () => {
+          existing={editingPass}
+          onClose={() => {
             setPassOpen(false)
+            setEditingPass(null)
+          }}
+          onSaved={async (message) => {
+            setPassOpen(false)
+            setEditingPass(null)
+            setPassNotice(message)
             await load()
           }}
         />
@@ -284,6 +341,7 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
           onClose={() => setVehicleOpen(false)}
           onSaved={async () => {
             setVehicleOpen(false)
+            setVehicleNotice('Постоянный пропуск добавлен')
             await load()
           }}
         />
@@ -294,42 +352,67 @@ function PassesTab({ membership, onAllNews }: { membership: Membership; onAllNew
 
 function PassModal({
   membership,
+  existing,
   onClose,
   onSaved,
 }: {
   membership: Membership
+  existing: GuestPass | null
   onClose: () => void
-  onSaved: () => Promise<void>
+  onSaved: (message: string) => Promise<void>
 }) {
-  const [plate, setPlate] = useState('')
-  const [taxi, setTaxi] = useState(false)
-  const [visitDate, setVisitDate] = useState(todayIsoDate())
-  const [comment, setComment] = useState('')
+  const today = todayIsoDate()
+  const [plate, setPlate] = useState(existing?.plate_number ?? '')
+  const [taxi, setTaxi] = useState(existing?.is_taxi_or_courier ?? false)
+  const [periodMode, setPeriodMode] = useState(
+    Boolean(existing?.valid_until && existing.valid_until !== existing.visit_date),
+  )
+  const [visitStart, setVisitStart] = useState(existing?.visit_date ?? today)
+  const [visitEnd, setVisitEnd] = useState(existing?.valid_until ?? existing?.visit_date ?? today)
+  const [comment, setComment] = useState(existing?.comment ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const plateLen = sanitizePlainText(plate).length
+  const commentLen = sanitizePlainText(comment).length
+  const maxEnd = addIsoDays(visitStart, 30)
+  const canSubmit = taxi
+    ? commentLen >= 10 && !busy
+    : plateLen >= 4 && !busy && (!periodMode || (visitEnd >= visitStart && visitEnd <= maxEnd))
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!taxi && !plate.trim()) {
-      setError('Укажите госномер или отметьте такси/курьер')
+    if (!canSubmit) return
+    if (visitStart < today) {
+      setError('Нельзя выбрать прошедшую дату')
       return
     }
-    if (visitDate < todayIsoDate()) {
-      setError('Нельзя выбрать прошедшую дату')
+    const validUntil = periodMode ? visitEnd : visitStart
+    if (periodMode && validUntil > maxEnd) {
+      setError('Период не может быть дольше 30 дней')
       return
     }
     setBusy(true)
     try {
-      await createPass({
-        settlementId: membership.settlement_id,
-        unit: membership.unit,
-        phone: membership.phone,
+      const payload = {
         plate: sanitizePlainText(plate),
         taxi,
-        visitDate,
+        visitDate: visitStart,
+        validUntil,
         comment: sanitizePlainText(comment),
-      })
-      await onSaved()
+      }
+      if (existing) {
+        await updatePass({ id: existing.id, ...payload })
+      } else {
+        await createPass({
+          settlementId: membership.settlement_id,
+          unit: membership.unit,
+          phone: membership.phone,
+          ...payload,
+        })
+      }
+      const label = taxi ? 'Такси' : sanitizePlainText(plate)
+      await onSaved(`Пропуск по машине ${label} оформлен`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось оформить пропуск')
     } finally {
@@ -338,7 +421,7 @@ function PassModal({
   }
 
   return (
-    <Modal title="Пропуск на гостя" onClose={onClose}>
+    <Modal title={existing ? 'Изменить пропуск' : 'Пропуск на гостя'} onClose={onClose}>
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
         <label className="flex items-center gap-2 text-base">
           <input type="checkbox" checked={taxi} onChange={(event) => setTaxi(event.target.checked)} />
@@ -346,41 +429,73 @@ function PassModal({
         </label>
         {!taxi && (
           <label className="block text-sm font-medium">
-            Госномер авто
+            Госномер авто * (минимум 4 символа)
             <input
               className={inputClass}
               value={plate}
-              onChange={(event) => setPlate(event.target.value)}
+              onChange={(event) => setPlate(sanitizePlateInput(event.target.value))}
               required={!taxi}
+              minLength={4}
               maxLength={15}
-              placeholder="Например: А123ВС77"
+              placeholder="Например: А123ВС77 или AA-123-AA (от 5 символов)"
+            />
+          </label>
+        )}
+        <p className="text-xs text-stone-500">
+          Можно оформить на 1 день или на период до 30 дней (например, для ремонтной бригады)
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={periodMode} onChange={(event) => setPeriodMode(event.target.checked)} />
+          Период (дата начала и окончания)
+        </label>
+        <label className="block text-sm font-medium">
+          {periodMode ? 'Дата начала' : 'Дата визита'}
+          <input
+            type="date"
+            className={inputClass}
+            min={today}
+            value={visitStart}
+            onChange={(event) => {
+              setVisitStart(event.target.value)
+              if (!periodMode) setVisitEnd(event.target.value)
+            }}
+            required
+          />
+        </label>
+        {periodMode && (
+          <label className="block text-sm font-medium">
+            Дата окончания
+            <input
+              type="date"
+              className={inputClass}
+              min={visitStart}
+              max={maxEnd}
+              value={visitEnd}
+              onChange={(event) => setVisitEnd(event.target.value)}
+              required
             />
           </label>
         )}
         <label className="block text-sm font-medium">
-          Дата визита
-          <input
-            type="date"
-            className={inputClass}
-            min={todayIsoDate()}
-            value={visitDate}
-            onChange={(event) => setVisitDate(event.target.value)}
-            required
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          Комментарий
+          {taxi ? 'Комментарий для КПП *' : 'Комментарий'}
           <input
             className={inputClass}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
+            required={taxi}
+            minLength={taxi ? 10 : undefined}
             maxLength={100}
-            placeholder="Например: Курьер Ozon или такси"
+            placeholder={
+              taxi
+                ? 'Например: Курьер Ozon, белая машина без номера'
+                : 'Например: Белый фургон или марка/цвет машины для быстрого опознания на КПП'
+            }
           />
         </label>
+        {taxi && commentLen < 10 && <p className="text-xs text-stone-500">Минимум 10 символов в комментарии для такси/курьера</p>}
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
-          {busy ? 'Отправка...' : 'Создать пропуск'}
+        <button type="submit" disabled={!canSubmit} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
+          {busy ? 'Отправка...' : 'Оформить пропуск'}
         </button>
       </form>
     </Modal>
@@ -401,12 +516,12 @@ function VehicleModal({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const plateLen = sanitizePlainText(plate).length
+  const canSave = plateLen >= 4 && !busy
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!plate.trim()) {
-      setError('Укажите госномер')
-      return
-    }
+    if (!canSave) return
     setBusy(true)
     try {
       await addVehicle(
@@ -428,14 +543,16 @@ function VehicleModal({
     <Modal title="Постоянный автомобиль" onClose={onClose}>
       <form className="space-y-3" onSubmit={(event) => void onSubmit(event)}>
         <label className="block text-sm font-medium">
-          Госномер
+          Госномер *
+          <span className="text-xs font-normal text-stone-500"> (минимум 4 символа)</span>
           <input
             className={inputClass}
             value={plate}
-            onChange={(event) => setPlate(event.target.value)}
+            onChange={(event) => setPlate(sanitizePlateInput(event.target.value))}
             required
+            minLength={4}
             maxLength={15}
-            placeholder="Например: А123ВС77"
+            placeholder="Например: А123ВС77 или AA-123-AA (от 5 символов)"
           />
         </label>
         <label className="block text-sm font-medium">
@@ -445,11 +562,11 @@ function VehicleModal({
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             maxLength={100}
-            placeholder="Например: Курьер Ozon или такси"
+            placeholder="Например: Белый VW Polo"
           />
         </label>
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
+        <button type="submit" disabled={!canSave} className="min-h-12 w-full rounded-xl bg-pine-700 text-white disabled:opacity-60">
           {busy ? 'Сохранение...' : 'Сохранить'}
         </button>
       </form>
@@ -497,6 +614,8 @@ function TicketsTab({ membership }: { membership: Membership }) {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Ошибка загрузки'))
   }, [membership.settlement_id, membership.phone])
 
+  const ticketsSeenAt = readTicketsTabSeenAt(membership.settlement_id, membership.phone)
+
   return (
     <section className="space-y-4">
       <a
@@ -522,11 +641,15 @@ function TicketsTab({ membership }: { membership: Membership }) {
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
       {items.map((ticket) => {
         const badge = ticketStatusLabel(ticket.status)
+        const showUpdated = wasTicketUpdatedByUk(ticket, ticketsSeenAt)
         return (
           <article key={ticket.id} className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="font-semibold text-pine-900">Обращение</p>
-              <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+              <div className="flex flex-wrap items-center gap-2">
+                {showUpdated && <StatusBadge tone="amber">Обновлён статус</StatusBadge>}
+                <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+              </div>
             </div>
             <p className="mt-1 text-sm text-stone-500">{formatNewsDateTime(ticket.created_at)}</p>
             <p className="mt-2 text-stone-700">{ticket.description}</p>
@@ -541,6 +664,7 @@ function TicketsTab({ membership }: { membership: Membership }) {
                 )}
               </div>
             )}
+            <TicketRatingBlock ticket={ticket} onRated={() => void load()} />
           </article>
         )
       })}
@@ -556,6 +680,75 @@ function TicketsTab({ membership }: { membership: Membership }) {
         />
       )}
     </section>
+  )
+}
+
+function TicketRatingBlock({ ticket, onRated }: { ticket: TicketRow; onRated: () => void }) {
+  const [stars, setStars] = useState<number | null>(null)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [thanks, setThanks] = useState(false)
+
+  if (ticket.rating != null) {
+    return (
+      <p className="mt-3 text-sm text-stone-700">
+        Ваша оценка: ★ {ticket.rating}/5
+        {ticket.rating_comment ? ` — ${ticket.rating_comment}` : ''}
+      </p>
+    )
+  }
+  if (ticket.status !== 'done') return null
+  if (thanks) return <p className="mt-3 text-sm font-medium text-emerald-700">Спасибо за оценку</p>
+
+  return (
+    <div className="mt-3 rounded-xl border border-stone-200 p-3">
+      <p className="text-sm font-medium text-stone-800">Оцените выполнение</p>
+      <div className="mt-2 flex gap-1">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={`text-2xl ${stars && stars >= value ? 'text-amber-500' : 'text-stone-300'}`}
+            onClick={() => setStars(value)}
+            aria-label={`${value} звёзд`}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      {stars != null && stars <= 3 && (
+        <label className="mt-3 block text-sm font-medium">
+          Что именно не устроило? Подскажите, как нам стать лучше
+          <textarea
+            className={`${inputClass} mt-1 min-h-20`}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            maxLength={300}
+            placeholder="Например: Долго ждали мастера или проблема решена не полностью"
+          />
+        </label>
+      )}
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      <button
+        type="button"
+        disabled={stars == null || busy}
+        className="mt-3 rounded-xl bg-pine-700 px-3 py-2 text-sm text-white disabled:opacity-60"
+        onClick={() => {
+          if (stars == null) return
+          setBusy(true)
+          void rateTicket(ticket.id, stars, stars <= 3 ? sanitizePlainText(comment) || null : null)
+            .then(() => {
+              setThanks(true)
+              onRated()
+            })
+            .catch((err) => setError(err instanceof Error ? err.message : 'Не удалось отправить оценку'))
+            .finally(() => setBusy(false))
+        }}
+      >
+        {busy ? 'Отправка...' : 'Отправить оценку'}
+      </button>
+    </div>
   )
 }
 
