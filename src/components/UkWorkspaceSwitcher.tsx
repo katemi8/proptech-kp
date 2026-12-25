@@ -1,4 +1,4 @@
-import { Check, Plus, Settings2 } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 
 export type UkWorkspaceOption = {
@@ -11,7 +11,6 @@ type UkWorkspaceSwitcherProps = {
   selectedId: string | null
   onSelect: (settlementId: string) => void
   onAddCommunity: () => void
-  onManageCommunities: () => void
   disabled?: boolean
 }
 
@@ -20,7 +19,6 @@ export function UkWorkspaceSwitcher({
   selectedId,
   onSelect,
   onAddCommunity,
-  onManageCommunities,
   disabled,
 }: UkWorkspaceSwitcherProps) {
   const [open, setOpen] = useState(false)
@@ -67,7 +65,7 @@ export function UkWorkspaceSwitcher({
       id={listboxId}
       role="listbox"
       aria-label="Сообщества"
-      className="absolute left-0 right-0 z-40 mt-1 max-h-[min(70vh,20rem)] overflow-auto rounded-2xl border border-stone-200 bg-white py-1 shadow-lg sm:right-auto sm:min-w-[18rem]"
+      className="absolute left-0 right-0 z-50 mt-1 max-h-[min(70vh,20rem)] overflow-auto rounded-2xl border border-stone-200 bg-white py-1 shadow-lg sm:right-auto sm:min-w-[18rem]"
     >
       {settlements.length === 0 && (
         <p className="px-3 py-2 text-sm text-stone-500">Пока нет сообществ</p>
@@ -101,21 +99,10 @@ export function UkWorkspaceSwitcher({
           setOpen(false)
           onAddCommunity()
         }}
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium text-pine-800 hover:bg-pine-50"
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-stone-700 hover:bg-stone-50"
       >
         <Plus className="h-4 w-4 shrink-0" aria-hidden />
         Добавить сообщество
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(false)
-          onManageCommunities()
-        }}
-        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-stone-700 hover:bg-stone-50"
-      >
-        <Settings2 className="h-4 w-4 shrink-0" aria-hidden />
-        Управление сообществами
       </button>
     </div>
       )}
