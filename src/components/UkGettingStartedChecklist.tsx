@@ -10,7 +10,6 @@ import {
 
 type UkGettingStartedChecklistProps = {
   settlementId: string
-  settlementName: string
   onOpenResidents: () => void
   refreshKey?: number
 }
@@ -19,7 +18,6 @@ type StepId = 'residents' | 'chat'
 
 export function UkGettingStartedChecklist({
   settlementId,
-  settlementName,
   onOpenResidents,
   refreshKey = 0,
 }: UkGettingStartedChecklistProps) {
@@ -28,7 +26,7 @@ export function UkGettingStartedChecklist({
   const [successBannerDismissed, setSuccessBannerDismissed] = useState(() =>
     readOnboardingSuccessBannerDismissed(settlementId),
   )
-  const chatText = buildResidentChatInviteText(settlementName, settlementId)
+  const chatText = buildResidentChatInviteText(settlementId)
 
   useEffect(() => {
     setChatDone(readInviteCopied(settlementId))
@@ -38,10 +36,14 @@ export function UkGettingStartedChecklist({
       .catch(() => setResidentCount(0))
   }, [settlementId, refreshKey])
 
-  async function copyChatText() {
-    await navigator.clipboard.writeText(chatText)
+  function markChatStepDone() {
+    if (chatDone) return
     markInviteCopied(settlementId)
     setChatDone(true)
+  }
+
+  async function copyChatText() {
+    await navigator.clipboard.writeText(chatText)
   }
 
   const steps: Array<{ id: StepId; label: string; done: boolean; action?: () => void }> = [
@@ -95,6 +97,18 @@ export function UkGettingStartedChecklist({
                 <StepMark done={step.done} />
                 <span className="text-sm text-pine-900">{step.label}</span>
               </button>
+            ) : step.id === 'chat' && !step.done ? (
+              <div className="flex items-start gap-2 px-1 py-1.5">
+                <button
+                  type="button"
+                  onClick={markChatStepDone}
+                  className="mt-0.5 shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-600"
+                  aria-label="Отметить: сообщение в чат отправлено"
+                >
+                  <StepMark done={false} />
+                </button>
+                <span className="text-sm text-pine-900">{step.label}</span>
+              </div>
             ) : (
               <div className="flex items-start gap-2 px-1 py-1.5">
                 <StepMark done={step.done} />

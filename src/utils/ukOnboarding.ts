@@ -57,16 +57,13 @@ export function readCommunityIdFromUrl(): string | null {
   return id || null
 }
 
-export function buildResidentChatInviteText(settlementName: string, settlementId: string): string {
+export function buildResidentChatInviteText(settlementId: string): string {
   const link = communityServiceUrl(settlementId)
   return `Добрый день, соседи!
 
-Запустили онлайн-сервис сообщества «${settlementName}».
+Запустили онлайн-сервис Место: ${link}
 
-Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления УК и отправлять обращения напрямую в управляющую компанию.
-
-Вход по номеру телефона из списка УК (SMS не нужны).
-Ссылка на сервис: ${link}`
+Здесь можно за пару секунд оформить пропуск на авто или такси, читать объявления УК и отправлять обращения напрямую в управляющую компанию.`
 }
 
 export function isDemoWhitelistRow(row: WhitelistResident): boolean {

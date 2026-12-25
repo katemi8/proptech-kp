@@ -318,7 +318,6 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
             {tab === 'kpp' && (
               <HomePanel
                 settlementId={selected.settlement_id}
-                settlementName={selected.settlement_name}
                 onNavigate={navigateUk}
               />
             )}
@@ -404,11 +403,9 @@ const TICKET_SLA_MS = 24 * 60 * 60 * 1000
 
 function HomePanel({
   settlementId,
-  settlementName,
   onNavigate,
 }: {
   settlementId: string
-  settlementName: string
   onNavigate: (tab: UkTab, options?: UkNavOptions) => void
 }) {
   const [carsToday, setCarsToday] = useState(0)
@@ -459,7 +456,6 @@ function HomePanel({
 
       <UkGettingStartedChecklist
         settlementId={settlementId}
-        settlementName={settlementName}
         onOpenResidents={() => onNavigate('residents')}
       />
 
