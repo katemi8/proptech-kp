@@ -23,11 +23,11 @@ export function MobileBottomNav({
 }) {
   return (
     <nav
-      className={`fixed inset-x-0 bottom-0 z-20 border-t border-pine-100 bg-white/95 backdrop-blur-sm pb-[max(0.25rem,env(safe-area-inset-bottom))] ${className}`.trim()}
+      className={`fixed bottom-0 left-0 right-0 z-20 w-full max-w-[100%] border-t border-pine-100 bg-white/95 backdrop-blur-sm pb-[max(0.25rem,env(safe-area-inset-bottom))] ${className}`.trim()}
       aria-label="Разделы"
     >
       <div
-        className="mx-auto grid w-full max-w-lg"
+        className="mx-auto grid w-full max-w-lg min-w-0 px-0.5"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map(({ id, label, icon: Icon, badge }) => {
@@ -42,7 +42,9 @@ export function MobileBottomNav({
               }`}
             >
               <Icon className="h-5 w-5 shrink-0" aria-hidden />
-              <span className="w-full text-center text-[10px] leading-tight sm:text-xs">{label}</span>
+              <span className="block w-full max-w-full truncate text-center text-[9px] leading-tight sm:text-[10px]">
+                {label}
+              </span>
               {badge && !active && (
                 <span
                   className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white sm:right-2"
