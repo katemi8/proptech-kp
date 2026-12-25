@@ -40,6 +40,7 @@ import {
   type WhitelistResident,
 } from '../lib/types'
 import { InlineDeleteConfirm } from '../components/InlineDeleteConfirm'
+import { PageLoader } from '../components/PageLoader'
 import { SuccessNotice } from '../components/SuccessNotice'
 import { UkGettingStartedChecklist } from '../components/UkGettingStartedChecklist'
 import { UkAddResidentForm, UkPublishNewsForm } from '../components/ukQuickForms'
@@ -104,16 +105,17 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   async function resolveUkSettlementId(
     rows: UkSettlement[],
     preferId: string | null,
+    options?: { probeScores?: boolean },
   ): Promise<string | null> {
     if (rows.length === 0) return null
+    if (rows.length === 1) return rows[0].settlement_id
 
     if (preferId && rows.some((row) => row.settlement_id === preferId)) {
-      try {
-        const preferScore = await settlementDataScore(preferId)
-        if (preferScore > 0 || rows.length === 1) return preferId
-      } catch {
-        return preferId
-      }
+      return preferId
+    }
+
+    if (!options?.probeScores) {
+      return rows[0].settlement_id
     }
 
     let bestId = rows[0].settlement_id
@@ -135,7 +137,9 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
   async function reloadSettlements(preferId?: string) {
     const rows = await fetchMyUkSettlements()
     setSettlements(rows)
-    const nextId = await resolveUkSettlementId(rows, preferId ?? selectedId)
+    const nextId = await resolveUkSettlementId(rows, preferId ?? selectedId, {
+      probeScores: Boolean(preferId ?? selectedId),
+    })
     if (nextId) {
       setSelectedId(nextId)
       writeUkSettlementId(nextId)
@@ -249,7 +253,7 @@ export function UkCabinet({ onLogout }: { onLogout: () => Promise<void> }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading && <p>Загрузка…</p>}
+        {loading && <PageLoader compact label="Загружаем сообщества…" />}
         {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
         {notice && <div className="mb-4"><SuccessNotice>{notice}</SuccessNotice></div>}
 

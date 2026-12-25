@@ -168,11 +168,15 @@ export async function fetchMyUkSettlements() {
   }>
 }
 
-export async function fetchUkProfile() {
+export async function fetchUkProfile(userId?: string) {
   const supabase = requireSupabase()
-  const { data: userData } = await supabase.auth.getUser()
-  const user = userData.user
-  if (!user) return null
+  let uid = userId
+  if (!uid) {
+    const { data } = await supabase.auth.getSession()
+    uid = data.session?.user?.id
+  }
+  if (!uid) return null
+  const user = { id: uid }
   const { data } = await supabase.from('uk_profiles').select('id, email').eq('id', user.id).maybeSingle()
   return data
 }
