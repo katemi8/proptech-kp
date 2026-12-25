@@ -4,6 +4,8 @@
 ALTER TABLE public.whitelist_residents
   ADD COLUMN IF NOT EXISTS secret_word_hash_or_text text;
 
+DROP FUNCTION IF EXISTS public.lookup_resident_settlements(text);
+
 CREATE OR REPLACE FUNCTION public.lookup_resident_settlements(p_phone text)
 RETURNS TABLE (
   settlement_id uuid,
